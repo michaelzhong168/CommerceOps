@@ -43,7 +43,9 @@ class InspectionRuntime(Protocol):
 
 def read_report(store: InspectionStore, task_id: str) -> Report:
     report = store.get_report(task_id)
-    if all(finding.diagnosis is not None for finding in report.findings):
+    if report.dataset.format == "amazon_sales_traffic" or all(
+        finding.diagnosis is not None for finding in report.findings
+    ):
         return report
 
     days = {day.date: day for day in store.get_dataset(report.dataset.id).days}

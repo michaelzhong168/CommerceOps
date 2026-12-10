@@ -18,6 +18,7 @@ from app.domain.inspection import (
     Metrics,
     Report,
     RevenueDriver,
+    SalesDriver,
     Task,
     TaskStatus,
     describe,
@@ -48,6 +49,12 @@ DRIVER_LABELS: dict[RevenueDriver, str] = {
     "both": "订单量与客单价均下降",
     "insufficient_orders": "零订单，无法拆分贡献",
 }
+ITEM_DRIVER_LABELS: dict[SalesDriver, str] = {
+    "count": "订单项数下降",
+    "average": "每订单项销售额下降",
+    "both": "订单项数与每订单项销售额均下降",
+    "insufficient_count": "零订单项，无法拆分贡献",
+}
 
 
 def signed_dollars(value: int) -> str:
@@ -59,6 +66,26 @@ def average(value: int | None) -> str:
     return dollars(value) if value is not None else "—"
 
 
+def diagnosis_lines(
+    title: str,
+    count: tuple[str, str, int, int, int | None],
+    per_count: tuple[str, int | None, int | None, int | None],
+) -> list[str]:
+    count_label, unit, previous_count, current_count, count_effect = count
+    average_label, previous_average, current_average, average_effect = per_count
+    lines = [
+        f"  - {title}",
+        f"  - {count_label} · {previous_count:,} → {current_count:,} {unit}",
+        f"  - {average_label} · {average(previous_average)} → {average(current_average)}",
+    ]
+    if count_effect is not None and average_effect is not None:
+        lines.append(
+            f"  - 销售额变化贡献 · {count_label} {signed_dollars(count_effect)}，"
+            f"{average_label} {signed_dollars(average_effect)}"
+        )
+    return lines
+
+
 def finding_markdown(finding: Finding) -> str:
     lines = [
         f"- {finding.date} 的销售额为 {dollars(finding.revenue_cents)}，"
@@ -67,22 +94,43 @@ def finding_markdown(finding: Finding) -> str:
     diagnosis = finding.diagnosis
     if diagnosis is not None:
         lines.extend(
-            [
-                f"  - {DRIVER_LABELS[diagnosis.driver]}",
-                f"  - 订单量 · {diagnosis.baseline_orders:,} → {diagnosis.orders:,} 笔",
-                f"  - 客单价 · {average(diagnosis.baseline_average_order_cents)}"
-                f" → {average(diagnosis.average_order_cents)}",
-            ]
-        )
-        if (
-            diagnosis.order_count_effect_cents is not None
-            and diagnosis.average_order_value_effect_cents is not None
-        ):
-            lines.append(
-                "  - 销售额变化贡献 · "
-                f"订单量 {signed_dollars(diagnosis.order_count_effect_cents)}，"
-                f"客单价 {signed_dollars(diagnosis.average_order_value_effect_cents)}"
+            diagnosis_lines(
+                DRIVER_LABELS[diagnosis.driver],
+                (
+                    "订单量",
+                    "笔",
+                    diagnosis.baseline_orders,
+                    diagnosis.orders,
+                    diagnosis.order_count_effect_cents,
+                ),
+                (
+                    "客单价",
+                    diagnosis.baseline_average_order_cents,
+                    diagnosis.average_order_cents,
+                    diagnosis.average_order_value_effect_cents,
+                ),
             )
+        )
+    item_diagnosis = finding.order_item_diagnosis
+    if item_diagnosis is not None:
+        lines.extend(
+            diagnosis_lines(
+                ITEM_DRIVER_LABELS[item_diagnosis.driver],
+                (
+                    "订单项数",
+                    "项",
+                    item_diagnosis.baseline_count,
+                    item_diagnosis.count,
+                    item_diagnosis.count_effect_cents,
+                ),
+                (
+                    "每订单项销售额",
+                    item_diagnosis.baseline_average_cents,
+                    item_diagnosis.average_cents,
+                    item_diagnosis.average_effect_cents,
+                ),
+            )
+        )
     return "\n".join(lines)
 
 
@@ -92,6 +140,21 @@ def markdown(report: Report) -> str:
     rate = metrics.refund_rate_bps
     rate_text = "—" if rate is None else f"{rate // 100}.{rate % 100:02d}%"
     source = "合成样例" if dataset.source == "sample" else "本地 CSV"
+    if dataset.format == "amazon_sales_traffic":
+        source = "Amazon Seller Central · 按日销售与流量"
+    sales_label = "订购商品销售额" if dataset.format == "amazon_sales_traffic" else "销售额"
+    count = (
+        f"订单项数 · {metrics.order_items:,} 项"
+        if metrics.order_items is not None
+        else f"订单 · {metrics.orders:,} 笔"
+        if metrics.orders is not None
+        else "订单 · 未提供"
+    )
+    refunds = (
+        f"{dollars(metrics.refund_cents)} USD" if metrics.refund_cents is not None else "未提供"
+    )
+    if metrics.refund_cents is None:
+        rate_text = "未提供"
     findings = [finding_markdown(finding) for finding in report.findings]
     return "\n".join(
         [
@@ -103,16 +166,16 @@ def markdown(report: Report) -> str:
             f"- 记录天数 · {dataset.day_count}",
             "",
             "## 汇总指标",
-            f"- 销售额 · {dollars(metrics.revenue_cents)} USD",
-            f"- 订单 · {metrics.orders:,} 笔",
-            f"- 退款额 · {dollars(metrics.refund_cents)} USD",
+            f"- {sales_label} · {dollars(metrics.revenue_cents)} USD",
+            f"- {count}",
+            f"- 退款额 · {refunds}",
             f"- 退款金额率 · {rate_text}",
             "",
             "## 待复查日期",
             "标记较前一连续自然日下降至少 20% 的销售额。基准日销售额须大于零。",
             "",
             *(findings or ["该区间内未发现符合条件的日期。"]),
-            *(["", "销售额贡献按订单量与客单价拆分，可用于确定复查方向。"] if findings else []),
+            *(["", "正贡献表示抵消了部分下降。"] if findings else []),
             "",
         ]
     )

@@ -54,12 +54,8 @@ def workspace(app: Path, database: Path):
             except urllib.error.HTTPError as error:
                 assert error.code == 403
             else:
-                raise AssertionError(
-                    "Desktop service exposed private tasks without a session"
-                )
-            bootstrap = urllib.request.Request(
-                f"{base}/", headers={TOKEN_HEADER: token}
-            )
+                raise AssertionError("Desktop service exposed private tasks without a session")
+            bootstrap = urllib.request.Request(f"{base}/", headers={TOKEN_HEADER: token})
             with browser.open(bootstrap, timeout=5) as page:
                 assert b"CommerceOps" in page.read()
                 assert "HttpOnly" in page.headers["Set-Cookie"]
@@ -68,9 +64,7 @@ def workspace(app: Path, database: Path):
 
             def request(path, *, data=None, headers=None):
                 return browser.open(
-                    urllib.request.Request(
-                        f"{base}/api/v1/{path}", data, headers or {}
-                    ),
+                    urllib.request.Request(f"{base}/api/v1/{path}", data, headers or {}),
                     timeout=10,
                 )
 
@@ -79,12 +73,24 @@ def workspace(app: Path, database: Path):
             with suppress(BrokenPipeError):
                 server.stdin.close()
             try:
-                assert server.wait(timeout=8) == 0, (
-                    "Packaged workspace stopped unexpectedly"
-                )
+                assert server.wait(timeout=8) == 0, "Packaged workspace stopped unexpectedly"
             except subprocess.TimeoutExpired:
                 server.kill()
                 raise
+
+
+def run_inspection(request, file_name: str, data: bytes) -> str:
+    with request(
+        f"datasets?name={file_name}", data=data, headers={"Content-Type": "text/csv"}
+    ) as response:
+        dataset_id = json.load(response)["id"]
+    task_id = str(uuid4())
+    task = json.dumps({"dataset_id": dataset_id, "request_id": task_id}).encode()
+    with request("tasks", data=task, headers={"Content-Type": "application/json"}) as response:
+        assert response.status == 202
+    with request(f"tasks/{task_id}/events") as events:
+        assert b'"succeeded"' in events.read()
+    return task_id
 
 
 def verify(archive: Path) -> None:
@@ -92,31 +98,16 @@ def verify(archive: Path) -> None:
         directory = Path(temp)
         subprocess.run(["/usr/bin/ditto", "-x", "-k", archive, directory], check=True)
         app = directory / "CommerceOps.app"
-        subprocess.run(
-            ["/usr/bin/codesign", "--verify", "--deep", "--strict", app], check=True
-        )
+        subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], check=True)
         database = directory / "data" / "workspace.sqlite3"
-        task_id = str(uuid4())
-
         with workspace(app, database) as request:
             with request("sample.csv") as sample:
                 assert "attachment" in sample.headers["Content-Disposition"]
-            csv = b"date,revenue,orders,refunds\n2026-12-04,1000.00,25,10.00\n2026-12-05,700.00,14,25.00\n"
-            with request(
-                "datasets?name=release-check.csv",
-                data=csv,
-                headers={"Content-Type": "text/csv"},
-            ) as response:
-                dataset_id = json.load(response)["id"]
-            task = json.dumps(
-                {"dataset_id": dataset_id, "request_id": task_id}
-            ).encode()
-            with request(
-                "tasks", data=task, headers={"Content-Type": "application/json"}
-            ) as response:
-                assert response.status == 202
-            with request(f"tasks/{task_id}/events") as events:
-                assert b'"succeeded"' in events.read()
+            csv = (
+                b"date,revenue,orders,refunds\n"
+                b"2026-12-04,1000.00,25,10.00\n2026-12-05,700.00,14,25.00\n"
+            )
+            task_id = run_inspection(request, "release-check.csv", csv)
             with request(f"tasks/{task_id}/report") as report:
                 findings = json.load(report)["findings"]
                 assert findings[0]["date"] == "2026-12-05"
@@ -125,16 +116,26 @@ def verify(archive: Path) -> None:
                 assert diagnosis["order_count_effect_cents"] == -49_500
                 assert diagnosis["average_order_value_effect_cents"] == 19_500
 
-        with (
-            workspace(app, database) as request,
-            request(f"tasks/{task_id}/report.md") as download,
-        ):
-            assert task_id in download.headers["Content-Disposition"]
-            document = download.read().decode()
-            assert "$1,700.00" in document
-            assert "订单量 −$495.00，客单价 +$195.00" in document
+            amazon = (
+                b"Date,Ordered Product Sales,Total Order Items,Units Refunded\n"
+                b'12/4/2026,"$2,000.00","1,000",10\n12/5/2026,"$1,400.00",700,12\n'
+            )
+            amazon_task_id = run_inspection(request, "amazon-release-check.csv", amazon)
+
+        with workspace(app, database) as request:
+            with request(f"tasks/{task_id}/report.md") as download:
+                assert task_id in download.headers["Content-Disposition"]
+                document = download.read().decode()
+                assert "$1,700.00" in document
+                assert "订单量 −$495.00，客单价 +$195.00" in document
+            with request(f"tasks/{amazon_task_id}/report.md") as download:
+                document = download.read().decode()
+                assert "订单项数 · 1,700 项" in document
+                assert "退款额 · 未提供" in document
+                assert "订单项数 −$600.00，每订单项销售额 $0.00" in document
         print(
-            "Relocated app: signed, authenticated, imported CSV, streamed task, exported report, and restored data."
+            "Relocated app: signed, authenticated, imported both CSV formats, "
+            "streamed tasks, and exported reports after restart."
         )
 
 

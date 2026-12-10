@@ -1,6 +1,6 @@
 import { api, type Dataset, type Task } from "./api.js";
 import {
-  dashboard, dataImport, escape, navigation, pages, reportDetails, reportList,
+  dashboard, dataImport, datasetSource, escape, navigation, pages, reportDetails, reportList,
   taskList, taskProgress, tasksView, type Page,
 } from "./views.js";
 
@@ -90,7 +90,7 @@ async function navigate(focus = false) {
       ?? datasets[0];
     if (!selected) throw new Error("工作区没有可用数据集。");
     datasetId = selected.id;
-    badge.textContent = selected.source === "sample" ? "合成样例" : "本地工作区";
+    badge.textContent = datasetSource(selected);
 
     let html: string;
     let activeTask: Task | null = null;

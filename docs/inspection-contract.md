@@ -4,6 +4,12 @@
 
 CSV 使用 UTF-8，可带 BOM。表头为 `date,revenue,orders,refunds`，每个日期一行，日期用 YYYY-MM-DD。金额为非负美元，最多两位小数，订单数为非负整数。最多接受 2 MiB 或 3,660 行；任一行无效、重复日期或文件为空时，整批拒绝。
 
+也接受美国站英文 Seller Central Business Reports → By Date → Sales and Traffic 或 Detail Page Sales and Traffic 的按日 CSV。识别 `Date`、`Ordered Product Sales`、`Total Order Items` 三列，允许更换列序和保留额外列。日期接受美国月/日/年或 ISO 格式。金额接受美元符号及美式千位分隔。每个日期仅一行，按 ASIN 或 SKU 汇总的文件应重新导出按日报表。两种格式走同一个导入接口。
+
+Seller Central 的 `Ordered Product Sales` 是订购商品销售额，`Total Order Items` 是订单项数。报告按订单项数与每订单项销售额拆分贡献。Amazon 文件的订单总数、退款金额和退款金额率返回空值，即使文件有退款件数或件数退款率。全量列与 B2B 列分别统计，导入仅取全量列。[Amazon Business Reports 指标定义](https://sellercentral.amazon.com/help/hub/reference/external/202142060)
+
+API 的数据集摘要新增 `format`，值为 `daily_summary` 或 `amazon_sales_traffic`。Amazon 每日明细和区间汇总的 `order_items` 为订单项数。其异常项的 `order_item_diagnosis` 提供数量和每项销售额的基准值、对照值及两项贡献。旧数据在首次启动时补齐格式，保留原数据集 ID 和报告记录。
+
 金额计算使用整数分。退款金额率为总退款额 ÷ 总销售额，零销售额时显示空值。若某日销售额较上一连续自然日下降至少 20%，且基准日销售额为正，则记录待复查日期、基准日期和两日金额。缺失日期不插值。
 
 ## 销售额下降诊断

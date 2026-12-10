@@ -1,4 +1,4 @@
-import { api, type Dataset, type DatasetDetails, type Metrics, type Report, type Task } from "./api.js";
+import { api, type Dataset, type DatasetDetails, type Finding, type Metrics, type Report, type Task } from "./api.js";
 import { money, number, salesChart } from "./chart.js";
 import { icon } from "./icons.js";
 
@@ -45,12 +45,22 @@ function range(dataset: Dataset) {
   return `${escape(dataset.date_from)} 至 ${escape(dataset.date_to)} · ${dataset.day_count} 天`;
 }
 
-function metricCards(metrics: Metrics, period: string) {
+export function datasetSource(dataset: Dataset) {
+  if (dataset.format === "amazon_sales_traffic") return "Seller Central";
+  return dataset.source === "sample" ? "合成样例" : "本地 CSV";
+}
+
+function metricCards(metrics: Metrics, dataset: Dataset) {
+  const period = `${dataset.day_count} 日累计`;
   const rate = metrics.refund_rate_bps;
+  const amazon = dataset.format === "amazon_sales_traffic";
+  const count = amazon ? metrics.order_items : metrics.orders;
   const values = [
-    ["revenue", "销售额", money(metrics.revenue_cents), period + " · USD"],
-    ["orders", "订单", number.format(metrics.orders), period + " · 笔"],
-    ["refunds", "退款额", money(metrics.refund_cents), period + " · USD"],
+    ["revenue", amazon ? "订购商品销售额" : "销售额", money(metrics.revenue_cents), period + " · USD"],
+    ["orders", amazon ? "订单项数" : "订单", count === null ? "—" : number.format(count),
+      `${period} · ${amazon ? "项" : "笔"}`],
+    ["refunds", "退款额", metrics.refund_cents === null ? "—" : money(metrics.refund_cents),
+      amazon ? "来源未提供退款金额" : period + " · USD"],
     ["rate", "退款金额率", rate === null ? "—" : `${(rate / 100).toFixed(2)}%`, "退款额 ÷ 销售额"],
   ] as const;
   return `<section class="metrics" aria-label="经营指标">${values.map(([glyph, label, value, note]) =>
@@ -91,14 +101,14 @@ export function dashboard(details: DatasetDetails, datasets: Dataset[], tasks: T
     button("#data", "导入 CSV", "data") + button("#tasks", "新建巡检", "plus", "primary"))}
     <section class="hero">
       <div class="hero-copy"><div class="hero-label">${icon("spark", 17)} 经营巡检 Agent</div>
-      <h2>今天的店铺经营怎么样？</h2><p>汇总每日销售、订单与退款，定位值得复查的日期。</p>
+      <h2>今天的店铺经营怎么样？</h2><p>汇总每日经营数据，定位值得复查的日期。</p>
       ${button("#tasks", "开始经营巡检", "arrow", "hero-button")}</div>${heroGraphic}
     </section>
     <div class="data-bar"><div><strong>经营指标</strong><p>${range(dataset)}</p></div>${datasetSelect(datasets, dataset.id)}</div>
-    ${metricCards(metrics, `${dataset.day_count} 日累计`)}
+    ${metricCards(metrics, dataset)}
     <div class="panels">
-      <section class="panel"><div class="panel-head"><div><h2>销售趋势</h2><p>每日销售额 · USD</p></div>
-      <span class="badge">${dataset.source === "sample" ? "合成样例" : "已导入"}</span></div>
+      <section class="panel"><div class="panel-head"><div><h2>销售趋势</h2><p>${dataset.format === "amazon_sales_traffic" ? "每日订购商品销售额" : "每日销售额"} · USD</p></div>
+      <span class="badge">${datasetSource(dataset)}</span></div>
       <div class="plot">${salesChart(days)}</div></section>
       <section class="panel"><div class="panel-head"><div><h2>最近任务</h2><p>巡检进度与交付物</p></div>
       <a class="text-link" href="#tasks">查看任务 ${icon("arrow", 14)}</a></div>${taskRows(tasks.slice(0, 3), "tasks")}</section>
@@ -108,9 +118,10 @@ export function dashboard(details: DatasetDetails, datasets: Dataset[], tasks: T
 export function dataImport(datasets: Dataset[]) {
   return `${heading("数据导入", "上传 Amazon US 每日经营汇总。")}
     <div class="panels">
-      <section class="panel"><div class="panel-head"><div><h2>选择经营数据</h2><p>日期、销售额、订单数和退款额，每日一行。</p></div>
+      <section class="panel"><div class="panel-head"><div><h2>选择经营数据</h2><p>支持 Seller Central 美国站英文按日报表和自定义日汇总。</p></div>
       <a class="text-link" href="/api/v1/sample.csv" download>下载 CSV 样例 ${icon("download", 16)}</a></div>
-      <div class="syntax"><code>date,revenue,orders,refunds</code><code>2026-12-04,2430.00,56,62.00</code></div>
+      <p>在 Seller Central 的 Business Reports → By Date 中，按日下载 Sales and Traffic 或 Detail Page Sales and Traffic CSV。</p>
+      <div class="syntax"><code>Date,Ordered Product Sales,Total Order Items</code><code>date,revenue,orders,refunds</code></div>
       <form id="import-form"><label class="upload" for="csv"><span class="metric-icon">${icon("data")}</span>
       <strong>选择 CSV 文件</strong><small>UTF-8 · 不超过 2 MiB · 金额以美元计</small>
       <input id="csv" name="csv" type="file" accept=".csv,text/csv" required></label>
@@ -119,7 +130,7 @@ export function dataImport(datasets: Dataset[]) {
       <section class="panel"><div class="panel-head"><div><h2>工作区数据集</h2><p>从工作台可切换数据集。</p></div></div>
       ${datasets.map(dataset => `<a class="task-row" href="#home/${escape(dataset.id)}"><span class="metric-icon">${icon("data")}</span>
       <span class="task-meta"><strong>${escape(dataset.name)}</strong><small>${range(dataset)}</small></span>
-      <span class="badge">${dataset.source === "sample" ? "合成样例" : "已导入"}</span></a>`).join("")}</section>
+      <span class="badge">${datasetSource(dataset)}</span></a>`).join("")}</section>
     </div>`;
 }
 
@@ -166,6 +177,12 @@ const driverNames = {
   both: "订单量与客单价均下降",
   insufficient_orders: "零订单，无法拆分贡献",
 };
+const itemDriverNames = {
+  count: "订单项数下降",
+  average: "每订单项销售额下降",
+  both: "订单项数与每订单项销售额均下降",
+  insufficient_count: "零订单项，无法拆分贡献",
+};
 
 function contribution(value: number | null) {
   if (value === null) return "无法拆分贡献";
@@ -177,22 +194,48 @@ function average(value: number | null) {
   return value === null ? "—" : money(value);
 }
 
-function reportDiagnoses(findings: Report["findings"]) {
-  const diagnosed = findings.flatMap(finding =>
-    finding.diagnosis ? [{ finding, diagnosis: finding.diagnosis }] : []);
+function evidenceFor(finding: Finding) {
+  const items = finding.order_item_diagnosis;
+  if (items) {
+    return {
+      title: itemDriverNames[items.driver],
+      factors: [
+        ["订单项数", `${number.format(items.baseline_count)} → ${number.format(items.count)} 项`,
+          items.count_effect_cents],
+        ["每订单项销售额", `${average(items.baseline_average_cents)} → ${average(items.average_cents)}`,
+          items.average_effect_cents],
+      ] as const,
+    };
+  }
+  const orders = finding.diagnosis;
+  if (!orders) return null;
+  return {
+    title: driverNames[orders.driver],
+    factors: [
+      ["订单量", `${number.format(orders.baseline_orders)} → ${number.format(orders.orders)} 笔`,
+        orders.order_count_effect_cents],
+      ["客单价", `${average(orders.baseline_average_order_cents)} → ${average(orders.average_order_cents)}`,
+        orders.average_order_value_effect_cents],
+    ] as const,
+  };
+}
+
+function reportDiagnoses(findings: Finding[]) {
+  const diagnosed = findings.flatMap(finding => {
+    const evidence = evidenceFor(finding);
+    return evidence ? [{ finding, evidence }] : [];
+  });
   if (!diagnosed.length) return "";
   return `<section class="panel diagnosis-panel" aria-labelledby="diagnosis-title">
     <div class="panel-head"><div><h2 id="diagnosis-title">销售额下降诊断</h2>
-    <p>比较两天的订单量和客单价。正贡献表示抵消了部分下降。</p></div></div>
-    ${diagnosed.map(({ finding: { date, baseline_date }, diagnosis }, index) =>
+    <p>正贡献表示抵消了部分下降。</p></div></div>
+    ${diagnosed.map(({ finding: { date, baseline_date }, evidence }, index) =>
       `<details class="diagnosis" ${index === 0 ? "open" : ""}>
         <summary><span>${escape(date)} <small>对比 ${escape(baseline_date)}</small></span>
-          <strong>${driverNames[diagnosis.driver]}</strong></summary>
+          <strong>${evidence.title}</strong></summary>
         <dl class="diagnosis-evidence">
-          <div><dt>订单量</dt><dd>${number.format(diagnosis.baseline_orders)} → ${number.format(diagnosis.orders)} 笔
-          <small>${contribution(diagnosis.order_count_effect_cents)}</small></dd></div>
-          <div><dt>客单价</dt><dd>${average(diagnosis.baseline_average_order_cents)} → ${average(diagnosis.average_order_cents)}
-          <small>${contribution(diagnosis.average_order_value_effect_cents)}</small></dd></div>
+          ${evidence.factors.map(([label, change, effect]) =>
+            `<div><dt>${label}</dt><dd>${change}<small>${contribution(effect)}</small></dd></div>`).join("")}
         </dl>
       </details>`).join("")}
   </section>`;
@@ -200,9 +243,9 @@ function reportDiagnoses(findings: Report["findings"]) {
 
 export function reportDetails(report: Report, taskId: string) {
   return `<a class="backlink text-link" href="#reports">← 返回报告列表</a>
-    ${heading("Amazon US · 经营巡检报告", `${escape(report.dataset.name)} · ${range(report.dataset)}`,
+    ${heading("Amazon US · 经营巡检报告", `${escape(report.dataset.name)} · ${datasetSource(report.dataset)} · ${range(report.dataset)}`,
       button(api.reportDownload(taskId), "下载 Markdown", "download", "primary"))}
-    ${metricCards(report.metrics, `${report.dataset.day_count} 日累计`)}
+    ${metricCards(report.metrics, report.dataset)}
     <section class="panel"><div class="panel-head"><div><h2>待复查日期</h2>
       <p>销售额比前一连续自然日下降至少 20%，且基准日销售额大于零。</p></div>
       <span class="badge">${report.findings.length} 条发现</span></div>

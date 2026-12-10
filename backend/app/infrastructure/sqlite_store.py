@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS datasets (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     source TEXT NOT NULL CHECK (source IN ('sample', 'csv')),
+    format TEXT NOT NULL DEFAULT 'daily_summary'
+        CHECK (format IN ('daily_summary', 'amazon_sales_traffic')),
     date_from TEXT NOT NULL,
     date_to TEXT NOT NULL,
     day_count INTEGER NOT NULL,
@@ -70,6 +72,14 @@ class SQLiteInspectionStore:
         with self.connection() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA)
+            conn.execute("BEGIN IMMEDIATE")
+            if not any(
+                column["name"] == "format" for column in conn.execute("PRAGMA table_info(datasets)")
+            ):
+                conn.execute(
+                    "ALTER TABLE datasets ADD COLUMN format TEXT NOT NULL DEFAULT 'daily_summary' "
+                    "CHECK (format IN ('daily_summary', 'amazon_sales_traffic'))"
+                )
             conn.execute(
                 """UPDATE tasks SET status = 'queued', completed_steps = 0, updated_at = ?
                    WHERE status = 'running'""",
@@ -81,12 +91,13 @@ class SQLiteInspectionStore:
         with self.connection() as conn:
             conn.execute(
                 """INSERT INTO datasets
-                   (id, name, source, date_from, date_to, day_count, created_at, days)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+                   (id, name, source, format, date_from, date_to, day_count, created_at, days)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
                 (
                     summary.id,
                     summary.name,
                     summary.source,
+                    summary.format,
                     summary.date_from,
                     summary.date_to,
                     summary.day_count,
@@ -98,7 +109,7 @@ class SQLiteInspectionStore:
     def list_datasets(self) -> list[DatasetSummary]:
         with self.connection() as conn:
             rows = conn.execute(
-                """SELECT id, name, source, date_from, date_to, day_count FROM datasets
+                """SELECT id, name, source, format, date_from, date_to, day_count FROM datasets
                    ORDER BY created_at DESC, id DESC"""
             )
             return [DatasetSummary(**dict(row)) for row in rows]
@@ -106,12 +117,12 @@ class SQLiteInspectionStore:
     def get_dataset(self, dataset_id: str) -> Dataset:
         with self.connection() as conn:
             row = conn.execute(
-                "SELECT id, name, source, days FROM datasets WHERE id = ?", (dataset_id,)
+                "SELECT id, name, source, format, days FROM datasets WHERE id = ?", (dataset_id,)
             ).fetchone()
         if row is None:
             raise ResourceMissing("数据集不存在。")
         days = tuple(DailyPerformance(**item) for item in json.loads(row["days"]))
-        return Dataset(row["id"], row["name"], row["source"], days)
+        return Dataset(row["id"], row["name"], row["source"], days, row["format"])
 
     def create_task(self, dataset_id: str, request_id: str) -> Task:
         with self.connection() as conn:

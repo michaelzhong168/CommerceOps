@@ -44,3 +44,25 @@ test("窄屏布局与无效 CSV 反馈", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "数据导入" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test("Seller Central 日报在报告中使用订单项口径", async ({ page }) => {
+  await page.goto("/#data");
+  await page.locator("#csv").setInputFiles({
+    name: "BusinessReport.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Date,Ordered Product Sales,Total Order Items,Units Refunded\n" +
+      '12/4/2026,"$2,000.00","1,000",10\n12/5/2026,"$1,400.00",700,12\n',
+    ),
+  });
+  await page.getByRole("button", { name: "确认导入" }).click();
+  await expect(page.getByText("$3,400.00")).toBeVisible();
+  await expect(page.getByText("来源未提供退款金额")).toBeVisible();
+  await expect(page.getByText("1,700", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "新建巡检" }).click();
+  await page.getByRole("button", { name: "运行巡检" }).click();
+  await page.getByRole("link", { name: "打开报告" }).click();
+  await expect(page.getByText("1,000 → 700 项")).toBeVisible();
+  await expect(page.getByText("每订单项销售额", { exact: true })).toBeVisible();
+  await expect(page.getByText("销售额贡献 −$600.00")).toBeVisible();
+});

@@ -2,6 +2,7 @@ export interface Dataset {
   id: string;
   name: string;
   source: "sample" | "csv";
+  format: "daily_summary" | "amazon_sales_traffic";
   date_from: string;
   date_to: string;
   day_count: number;
@@ -10,14 +11,16 @@ export interface Dataset {
 export interface Day {
   date: string;
   revenue_cents: number;
-  orders: number;
-  refund_cents: number;
+  orders: number | null;
+  refund_cents: number | null;
+  order_items: number | null;
 }
 
 export interface Metrics {
   revenue_cents: number;
-  orders: number;
-  refund_cents: number;
+  orders: number | null;
+  refund_cents: number | null;
+  order_items: number | null;
   refund_rate_bps: number | null;
 }
 
@@ -50,12 +53,23 @@ interface RevenueDiagnosis {
   driver: "orders" | "average_order_value" | "both" | "insufficient_orders";
 }
 
+interface OrderItemDiagnosis {
+  baseline_count: number;
+  count: number;
+  baseline_average_cents: number | null;
+  average_cents: number | null;
+  count_effect_cents: number | null;
+  average_effect_cents: number | null;
+  driver: "count" | "average" | "both" | "insufficient_count";
+}
+
 export interface Finding {
   date: string;
   baseline_date: string;
   revenue_cents: number;
   baseline_cents: number;
   diagnosis?: RevenueDiagnosis | null;
+  order_item_diagnosis?: OrderItemDiagnosis | null;
 }
 
 export interface Report {

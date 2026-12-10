@@ -20,6 +20,12 @@ CSV = (
 )
 HEADER = b"date,revenue,orders,refunds\n"
 API = "/api/v1"
+AMAZON_CSV = (
+    b"Total Order Items,Date,Ordered Product Sales,Sessions,"
+    b"Ordered Product Sales - B2B,Units Refunded\r\n"
+    b'700,12/5/2026,"$1,400.00",302,$80.00,12\r\n'
+    b'"1,000",12/4/2026,"$2,000.00",480,$220.00,10\r\n'
+)
 
 
 @pytest.fixture
@@ -53,6 +59,7 @@ def test_csv_to_report(client: TestClient):
         "orders": 16,
         "refund_cents": 1242,
         "refund_rate_bps": 635,
+        "order_items": None,
     }
     request_id = str(uuid4())
     request = {"dataset_id": dataset_id, "request_id": request_id}
@@ -79,6 +86,7 @@ def test_csv_to_report(client: TestClient):
             "baseline_date": "2026-12-04",
             "revenue_cents": 8008,
             "baseline_cents": 10010,
+            "order_item_diagnosis": None,
             "diagnosis": {
                 "baseline_orders": 10,
                 "orders": 5,
@@ -94,6 +102,66 @@ def test_csv_to_report(client: TestClient):
     assert download.headers["content-disposition"].startswith("attachment;")
     assert "$195.45" in download.text and "2026-12-05" in download.text
     assert "订单量 −$65.06，客单价 +$45.04" in download.text
+
+
+def test_seller_central_import_to_report(client: TestClient):
+    imported = upload(client, b"\xef\xbb\xbf" + AMAZON_CSV)
+    assert imported.status_code == 201, imported.text
+    dataset = imported.json()
+    assert dataset["format"] == "amazon_sales_traffic"
+    assert dataset["date_from"] == "2026-12-04"
+    assert upload(client, AMAZON_CSV).json()["id"] == dataset["id"]
+    details = client.get(f"{API}/datasets/{dataset['id']}").json()
+    assert details["metrics"] == {
+        "revenue_cents": 340_000,
+        "order_items": 1700,
+        "orders": None,
+        "refund_cents": None,
+        "refund_rate_bps": None,
+    }
+    assert details["days"][0] == {
+        "date": "2026-12-04",
+        "revenue_cents": 200_000,
+        "orders": None,
+        "refund_cents": None,
+        "order_items": 1000,
+    }
+    task_id = str(uuid4())
+    created = client.post(f"{API}/tasks", json={"dataset_id": dataset["id"], "request_id": task_id})
+    assert created.status_code == 202
+    assert "succeeded" in client.get(f"{API}/tasks/{task_id}/events").text
+    report = client.get(f"{API}/tasks/{task_id}/report").json()
+    finding = report["findings"][0]
+    assert finding["diagnosis"] is None
+    assert finding["order_item_diagnosis"] == {
+        "baseline_count": 1000,
+        "count": 700,
+        "baseline_average_cents": 200,
+        "average_cents": 200,
+        "count_effect_cents": -60_000,
+        "average_effect_cents": 0,
+        "driver": "count",
+    }
+    download = client.get(f"{API}/tasks/{task_id}/report.md").text
+    assert "退款额 · 未提供" in download
+    assert "订单项数 · 1,700 项" in download
+    assert "订单项数 −$600.00，每订单项销售额 $0.00" in download
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        AMAZON_CSV.replace(b"Sessions", b"(Child) ASIN"),
+        AMAZON_CSV.replace(b"Sessions", b"Total order items"),
+        AMAZON_CSV.replace(b'"$1,400.00"', b'"EUR 1,400.00"'),
+        AMAZON_CSV.replace(b"12/5/2026", b"12/4/2026"),
+        AMAZON_CSV.replace(b"12/5/2026", b"12/4/2026 - 12/10/2026"),
+        AMAZON_CSV.replace(b"$80.00,12", b"$80.00"),
+    ],
+)
+def test_invalid_seller_central_file_is_rejected_atomically(client: TestClient, payload: bytes):
+    assert upload(client, payload).status_code == 422
+    assert [dataset["id"] for dataset in client.get(API + "/datasets").json()] == ["sample"]
 
 
 @pytest.mark.parametrize(
@@ -199,6 +267,22 @@ def test_claim_and_restart(tmp_path: Path):
 
     with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)) as client:
         assert client.get(API + f"/tasks/{request_id}").json()["status"] == "succeeded"
+
+
+def test_upgrade_adds_format_and_preserves_existing_dataset(tmp_path: Path):
+    database = tmp_path / "upgrade.sqlite3"
+    with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)) as client:
+        dataset = upload(client, CSV).json()
+    store = SQLiteInspectionStore(database)
+    with store.connection() as conn:
+        conn.execute("ALTER TABLE datasets DROP COLUMN format")
+    for _ in range(2):
+        with TestClient(
+            create_app(database, allowed_hosts=("testserver",), frontend=None)
+        ) as client:
+            assert upload(client, CSV).json() == dataset
+            assert len(client.get(f"{API}/datasets").json()) == 2
+            assert client.get(f"{API}/datasets/{dataset['id']}").json()["dataset"] == dataset
 
 
 def test_worker_failure_preserves_task(tmp_path: Path):

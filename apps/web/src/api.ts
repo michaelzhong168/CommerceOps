@@ -78,10 +78,38 @@ export interface Report {
   findings: Finding[];
 }
 
+export interface KnowledgeDocument {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+interface KnowledgeSource {
+  document: KnowledgeDocument;
+  text: string;
+}
+
+export interface KnowledgeHit {
+  document_id: string;
+  name: string;
+  line_from: number;
+  line_to: number;
+  text: string;
+}
+
+interface KnowledgeResults {
+  dataset_id: string;
+  query: string;
+  hits: KnowledgeHit[];
+}
+
 const base = "/api/v1";
 const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`;
+const knowledgePath = (id: string) => `/datasets/${encodeURIComponent(id)}/knowledge`;
+const documentPath = (id: string, document: string) =>
+  `${knowledgePath(id)}/documents/${encodeURIComponent(document)}`;
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function send(path: string, options?: RequestInit): Promise<Response> {
   const response = await fetch(base + path, { cache: "no-store", ...options });
   if (!response.ok) {
     const body: { detail?: unknown } = await response.json().catch(() => ({}));
@@ -91,7 +119,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
         typeof validation === "string" ? validation : `请求失败（${response.status}）`
     );
   }
-  return response.json() as Promise<T>;
+  return response;
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  return (await send(path, options)).json() as Promise<T>;
 }
 
 export const api = {
@@ -112,4 +144,17 @@ export const api = {
   events: (id: string) => new EventSource(`${base}${taskPath(id)}/events`),
   report: (id: string) => request<Report>(`${taskPath(id)}/report`),
   reportDownload: (id: string) => `${base}${taskPath(id)}/report.md`,
+  knowledgeDocuments: (id: string) =>
+    request<KnowledgeDocument[]>(`${knowledgePath(id)}/documents`),
+  importKnowledge: (id: string, file: File) => request<KnowledgeDocument>(
+    `${knowledgePath(id)}/documents?name=${encodeURIComponent(file.name)}`,
+    { method: "POST", headers: { "Content-Type": "text/plain" }, body: file },
+  ),
+  knowledgeSource: (id: string, document: string) =>
+    request<KnowledgeSource>(documentPath(id, document)),
+  deleteKnowledge: async (id: string, document: string) => {
+    await send(documentPath(id, document), { method: "DELETE" });
+  },
+  searchKnowledge: (id: string, query: string) =>
+    request<KnowledgeResults>(`${knowledgePath(id)}/search?q=${encodeURIComponent(query)}`),
 };

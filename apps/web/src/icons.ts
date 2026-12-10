@@ -3,6 +3,7 @@ const paths = {
   tasks: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2m6 2V2M9 10h6m-6 4h6m-6 4h4"/>',
   reports: '<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 16v2m3-5v5m3-7v7"/>',
   data: '<path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/>',
+  knowledge: '<path d="M4 5a2 2 0 0 1 2-2h14v17H6a2 2 0 0 1-2-2zm0 12a2 2 0 0 1 2-2h14M8 7h8m-8 4h5"/>',
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   spark: '<path d="M12 2.5 14.5 9l7 3-7 3-2.5 6.5L9.5 15l-7-3 7-3 2.5-6.5ZM20 2v5m-2.5-2.5h5"/>',

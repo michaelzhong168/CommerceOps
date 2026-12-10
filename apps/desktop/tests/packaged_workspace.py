@@ -113,12 +113,14 @@ async def verify_mcp_client(database: str, dataset_id: str, task_id: str) -> Non
     )
     async with Client(command, read_timeout_seconds=10) as client:
         tools = (await client.list_tools()).tools
-        assert len(tools) == 3
+        assert len(tools) == 4
         totals = (await client.call_tool("get_dataset_summary")).structured_content
         assert totals["dataset"]["id"] == dataset_id
         assert totals["metrics"]["revenue_cents"] == 170_000
         result = (await client.call_tool("get_latest_inspection_report")).structured_content
         assert result["task_id"] == task_id
+        knowledge = await client.call_tool("find_knowledge", {"query": "Replenishment"})
+        assert knowledge.structured_content["hits"][0]["name"] == "release-notes.md"
 
 
 def verify(archive: Path) -> None:
@@ -145,6 +147,12 @@ def verify(archive: Path) -> None:
                 diagnosis = findings[0]["diagnosis"]
                 assert diagnosis["order_count_effect_cents"] == -49_500
                 assert diagnosis["average_order_value_effect_cents"] == 19_500
+            with request(
+                f"datasets/{dataset_id}/knowledge/documents?name=release-notes.md",
+                data=b"# Replenishment\nCheck supplier lead times.",
+                headers={"Content-Type": "text/plain"},
+            ) as response:
+                assert response.status == 201
 
             amazon = (
                 b"Date,Ordered Product Sales,Total Order Items,Units Refunded\n"

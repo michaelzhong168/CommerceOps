@@ -14,7 +14,15 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from app.application.inspection import ResourceMissing, read_report
+from app.application.knowledge import search_knowledge
 from app.domain.inspection import DailyPerformance, DatasetSummary, Metrics, Report, describe, total
+from app.domain.knowledge import (
+    MAX_QUERY_CHARS,
+    MAX_SEARCH_HITS,
+    InvalidKnowledge,
+    KnowledgeResults,
+)
+from app.infrastructure.knowledge_store import SQLiteKnowledgeStore
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 
 READ_ONLY = ToolAnnotations(
@@ -22,6 +30,8 @@ READ_ONLY = ToolAnnotations(
 )
 DateInput = Annotated[str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
 FindingLimit = Annotated[int, Field(strict=True, ge=1, le=100)]
+KnowledgeQuery = Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
+KnowledgeLimit = Annotated[int, Field(strict=True, ge=1, le=MAX_SEARCH_HITS)]
 
 
 @dataclass(frozen=True)
@@ -48,6 +58,7 @@ class LatestInspectionReport:
 def create_server(database: Path, dataset_id: str) -> MCPServer[None]:
     store = SQLiteInspectionStore(database, read_only=True)
     dataset = store.get_dataset(dataset_id)
+    knowledge = SQLiteKnowledgeStore(store)
     server: MCPServer[None] = MCPServer(
         "CommerceOps",
         instructions=(
@@ -85,6 +96,18 @@ def create_server(database: Path, dataset_id: str) -> MCPServer[None]:
         return LatestInspectionReport(
             task_id, len(report.findings), replace(report, findings=latest_findings)
         )
+
+    @server.tool(annotations=READ_ONLY, structured_output=True)
+    def find_knowledge(query: KnowledgeQuery, limit: KnowledgeLimit = 6) -> KnowledgeResults:
+        """Find exact excerpts and source line ranges in the selected dataset's knowledge base."""
+        try:
+            return search_knowledge(knowledge, dataset.id, query, limit)
+        except InvalidKnowledge as error:
+            raise ToolError(str(error)) from error
+        except sqlite3.OperationalError as error:
+            raise ToolError(
+                "Cannot read the knowledge index. Open it in the current CommerceOps."
+            ) from error
 
     return server
 

@@ -150,7 +150,14 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUI
             return
         }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
+        let page = webView.url?.fragment?.split(separator: "/").first
+        if page == "knowledge" {
+            panel.allowedContentTypes = ["txt", "md", "markdown"].compactMap {
+                UTType(filenameExtension: $0)
+            }
+        } else {
+            panel.allowedContentTypes = [.commaSeparatedText]
+        }
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false

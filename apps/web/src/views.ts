@@ -7,6 +7,7 @@ export const pages = {
   tasks: "巡检任务",
   reports: "巡检报告",
   data: "数据导入",
+  knowledge: "知识库",
 };
 
 export type Page = keyof typeof pages;
@@ -20,7 +21,7 @@ function button(href: string, label: string, glyph: Parameters<typeof icon>[0], 
   return `<a class="button ${appearance}" href="${href}">${icon(glyph)}${label}</a>`;
 }
 
-function heading(title: string, subtitle: string, actions = "") {
+export function heading(title: string, subtitle: string, actions = "") {
   return `<div class="pagehead"><div><h1>${title}</h1><p>${subtitle}</p></div>
     <div class="actions">${actions}</div></div>`;
 }
@@ -36,7 +37,7 @@ function datasetOptions(datasets: Dataset[], current: string) {
   </option>`).join("");
 }
 
-function datasetSelect(datasets: Dataset[], current: string) {
+export function datasetSelect(datasets: Dataset[], current: string) {
   return `<label class="select-dataset"><span class="sr-only">当前数据集</span>
     ${icon("calendar")}<select id="dataset-select">${datasetOptions(datasets, current)}</select></label>`;
 }

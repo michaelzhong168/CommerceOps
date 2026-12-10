@@ -18,8 +18,10 @@ from starlette.responses import Response
 from app.agent.runtime import LangGraphInspection
 from app.application.inspection import Conflict, InspectionService, ResourceMissing
 from app.infrastructure.csv_import import read_dataset
+from app.infrastructure.knowledge_store import SQLiteKnowledgeStore
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 from app.presentation.api import api_router
+from app.presentation.knowledge_api import knowledge_router
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = Path(__file__).with_name("infrastructure") / "sample.csv"
@@ -40,6 +42,7 @@ def create_app(
         ).resolve()
     )
     store = SQLiteInspectionStore(database)
+    knowledge = SQLiteKnowledgeStore(store)
     sample_csv = SAMPLE.read_bytes()
 
     @asynccontextmanager
@@ -51,6 +54,7 @@ def create_app(
             except BlockingIOError as error:
                 raise RuntimeError("CommerceOps already uses this workspace database") from error
             store.initialize()
+            knowledge.initialize()
             sample = read_dataset("Amazon US · 7 日样例", sample_csv)
             store.save_dataset(replace(sample, id="sample", source="sample"))
             service = InspectionService(store, LangGraphInspection())
@@ -73,7 +77,7 @@ def create_app(
                 stopping.set()
                 worker.join()
 
-    app = FastAPI(title="CommerceOps", version="2.1.3", lifespan=lifespan)
+    app = FastAPI(title="CommerceOps", version="2.1.4", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.middleware("http")
@@ -93,7 +97,7 @@ def create_app(
             )
             if not (bootstrap or authenticated):
                 return JSONResponse({"detail": "请从桌面应用打开工作区。"}, status_code=403)
-        if request.method == "POST":
+        if request.method in {"POST", "DELETE"}:
             origin = request.headers.get("origin")
             if origin and origin != str(request.base_url).rstrip("/"):
                 return JSONResponse({"detail": "仅允许从当前工作区提交。"}, status_code=403)
@@ -119,6 +123,7 @@ def create_app(
         return JSONResponse({"detail": str(error)}, status_code=409)
 
     app.include_router(api_router(store, sample_csv))
+    app.include_router(knowledge_router(knowledge))
     if frontend is not None and frontend.is_dir():
         app.mount("/", StaticFiles(directory=frontend, html=True), name="web")
     return app

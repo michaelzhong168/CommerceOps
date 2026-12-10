@@ -125,6 +125,16 @@ h2 { font-size: 17px; line-height: 1.35; }
 .step-icon.done { background: #e7f5eb; color: #276543; }
 .backlink { margin-top: -10px; margin-bottom: 5px; }
 .table-wrap { overflow: auto; }
+.knowledge-search { display: flex; align-items: stretch; gap: 8px; }
+.knowledge-search input { flex: 1; min-width: 0; padding: 0 10px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; }
+.knowledge-hit, .knowledge-file { padding: 10px 0; border-bottom: 1px solid var(--edge); }
+.knowledge-file { display: flex; justify-content: space-between; gap: 8px; }
+.knowledge input[type="file"] { min-width: 0; max-width: 100%; }
+.knowledge-file button:first-child, .knowledge-hit button { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.knowledge-hit blockquote, #knowledge-source-text { margin: 7px 0; padding: 8px 12px; border-left: 3px solid var(--edge); white-space: pre-wrap; overflow-wrap: anywhere; }
+.knowledge dialog { width: min(620px, calc(100% - 28px)); max-height: 80vh; padding: 18px; border: 1px solid var(--edge); border-radius: 12px; color: inherit; }
+.knowledge dialog::backdrop { background: rgb(25 19 48 / 40%); }
+.knowledge dialog .actions { justify-content: flex-end; margin-top: 12px; }
 .diagnosis-panel { margin-top: 16px; }
 .diagnosis { border-top: 1px solid var(--edge); }
 .diagnosis summary { cursor: pointer; padding: 12px 0; }

@@ -1,4 +1,5 @@
 import { api, type Dataset, type Task } from "./api.js";
+import { bindKnowledge, knowledgeView } from "./knowledge.js";
 import {
   dashboard, dataImport, datasetSource, escape, navigation, pages, reportDetails, reportList,
   taskList, taskProgress, tasksView, type Page,
@@ -86,8 +87,10 @@ async function navigate(focus = false) {
     if (revision !== routeRevision) return;
     datasets = loadedDatasets;
     tasks = loadedTasks;
-    const selected = datasets.find(item => item.id === (page === "home" && id ? id : datasetId))
-      ?? datasets[0];
+    const requestedDataset = (page === "home" || page === "knowledge") && id ? id : datasetId;
+    const matched = datasets.find(item => item.id === requestedDataset);
+    if (page === "knowledge" && id && !matched) throw new Error("当前数据集不存在。");
+    const selected = matched ?? datasets[0];
     if (!selected) throw new Error("工作区没有可用数据集。");
     datasetId = selected.id;
     badge.textContent = datasetSource(selected);
@@ -110,9 +113,13 @@ async function navigate(focus = false) {
       case "reports":
         html = id ? reportDetails(await api.report(id), id) : reportList(tasks);
         break;
+      case "knowledge":
+        html = knowledgeView(datasets, datasetId, await api.knowledgeDocuments(datasetId));
+        break;
     }
     if (revision !== routeRevision) return;
     content.innerHTML = html;
+    if (page === "knowledge") bindKnowledge(content, selected.id);
     if (activeTask) monitor(activeTask);
   } catch (error) {
     if (revision !== routeRevision) return;
@@ -162,9 +169,12 @@ async function runInspection(id: string, button: HTMLButtonElement) {
 content.addEventListener("submit", event => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
-  event.preventDefault();
-  if (form.id === "import-form") void importFile(form);
+  if (form.id === "import-form") {
+    event.preventDefault();
+    void importFile(form);
+  }
   if (form.id === "task-form") {
+    event.preventDefault();
     const id = String(new FormData(form).get("dataset") ?? "");
     void runInspection(id, form.querySelector<HTMLButtonElement>("button")!);
   }
@@ -173,7 +183,8 @@ content.addEventListener("change", event => {
   const target = event.target;
   if (target instanceof HTMLSelectElement && target.id === "dataset-select") {
     datasetId = target.value;
-    if (route().page === "home") location.hash = `home/${datasetId}`;
+    const { page } = route();
+    if (page === "home" || page === "knowledge") location.hash = `${page}/${datasetId}`;
   }
 });
 content.addEventListener("click", event => {

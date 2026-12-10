@@ -4,7 +4,7 @@ CommerceOps 是跨境电商运营工作区。首个实施单元支持在本地�
 
 ## macOS 桌面版
 
-适用于 Apple Silicon Mac，系统版本为 macOS 15 或更新。解压 `CommerceOps-2.1.3-macOS-arm64.zip` 后，双击打开 `CommerceOps.app`。应用可直接使用内置合成样例，也可直接导入 Amazon US Seller Central 的英文按日销售与流量 CSV，或导入已有的自定义日汇总。巡检报告会展示销售额下降日期、订单量或订单项数的变化，以及数量与平均每笔或每项销售额各自的贡献。可用系统保存面板导出 Markdown。
+适用于 Apple Silicon Mac，系统版本为 macOS 15 或更新。解压 `CommerceOps-2.1.4-macOS-arm64.zip` 后，双击打开 `CommerceOps.app`。应用可直接使用内置合成样例，也可直接导入 Amazon US Seller Central 的英文按日销售与流量 CSV，或导入已有的自定义日汇总。巡检报告会展示销售额下降日期、订单量或订单项数的变化，以及数量与平均每笔或每项销售额各自的贡献。可用系统保存面板导出 Markdown。
 
 桌面工作区保存在 `~/Library/Application Support/CommerceOps/workspace.sqlite3`。可从菜单「文件 → 打开数据目录」查看。桌面版和项目内的开发工作区各自保存数据。
 
@@ -12,10 +12,14 @@ CommerceOps 是跨境电商运营工作区。首个实施单元支持在本地�
 
 ```sh
 apps/desktop/build.sh
-python3 apps/desktop/tests/packaged_workspace.py dist/desktop/CommerceOps-2.1.3-macOS-arm64.zip
+python3 apps/desktop/tests/packaged_workspace.py dist/desktop/CommerceOps-2.1.4-macOS-arm64.zip
 ```
 
 构建产物位于 `dist/desktop/`。当前构建使用本地临时签名。向其他用户公开发行还需要 Developer ID 签名、公证和发行渠道。
+
+## 本地知识库
+
+在「知识库」选择数据集，导入 UTF-8 的 TXT 或 Markdown 资料。检索结果附文件名和原文行号，可直接打开出处。
 
 ## 连接 Agent
 

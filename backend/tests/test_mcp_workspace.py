@@ -9,7 +9,9 @@ from mcp import Client, StdioServerParameters
 
 from app.agent.runtime import LangGraphInspection
 from app.application.inspection import InspectionService
+from app.application.knowledge import import_knowledge
 from app.infrastructure.csv_import import read_dataset
+from app.infrastructure.knowledge_store import SQLiteKnowledgeStore
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 
 CSV = (
@@ -28,6 +30,10 @@ def workspace(tmp_path: Path) -> tuple[Path, str, str, str, str]:
     other = read_dataset("Other dataset", CSV)
     store.save_dataset(dataset)
     store.save_dataset(other)
+    knowledge = SQLiteKnowledgeStore(store)
+    knowledge.initialize()
+    import_knowledge(knowledge, dataset.id, "workflow.md", b"# Replenishment\nCheck lead times.")
+    import_knowledge(knowledge, other.id, "private.txt", b"Replenishment PrivateMarker")
     service = InspectionService(store, LangGraphInspection())
 
     selected_tasks = [str(uuid4()), str(uuid4())]
@@ -70,6 +76,7 @@ def test_mcp_reports_are_scoped_and_read_only(workspace, mode):
         async with configured_client(database, dataset_id, mode) as client:
             tools = (await client.list_tools()).tools
             assert {tool.name for tool in tools} == {
+                "find_knowledge",
                 "get_dataset_summary",
                 "get_daily_performance",
                 "get_latest_inspection_report",
@@ -122,6 +129,11 @@ def test_mcp_reports_are_scoped_and_read_only(workspace, mode):
                 await client.call_tool("get_latest_inspection_report", {"max_findings": 101})
             ).is_error
             assert (await client.call_tool("create_task", {"dataset_id": dataset_id})).is_error
+            query = {"query": "Replenishment", "dataset_id": other_id}
+            found = await client.call_tool("find_knowledge", query)
+            assert [hit["name"] for hit in found.structured_content["hits"]] == ["workflow.md"]
+            hidden = await client.call_tool("find_knowledge", {"query": "PrivateMarker"})
+            assert hidden.structured_content["hits"] == []
 
     asyncio.run(verify())
 

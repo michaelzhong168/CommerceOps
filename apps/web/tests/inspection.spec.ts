@@ -66,3 +66,25 @@ test("Seller Central 日报在报告中使用订单项口径", async ({ page }) 
   await expect(page.getByText("每订单项销售额", { exact: true })).toBeVisible();
   await expect(page.getByText("销售额贡献 −$600.00")).toBeVisible();
 });
+
+test("知识库检索、核对原文并移除索引", async ({ page }) => {
+  await page.goto("/#knowledge/sample");
+  await page.getByLabel("选择资料").setInputFiles({
+    name: "库存应急流程.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# 断货处理\n核对可售库存和在途补货。\n"),
+  });
+  await page.getByRole("button", { name: "导入并索引" }).click();
+  await expect(page.getByText("资料已导入。")).toBeVisible();
+  await page.getByRole("searchbox", { name: "检索关键词" }).fill("在途补货");
+  await page.getByRole("button", { name: "检索", exact: true }).click();
+  await expect(page.getByText("找到 1 个片段。")).toBeVisible();
+  await page.getByRole("button", { name: /库存应急流程\.md.*第 1–2 行/ }).click();
+  const source = page.getByRole("dialog", { name: "库存应急流程.md" });
+  await expect(source.getByText("核对可售库存和在途补货。", { exact: false })).toBeVisible();
+  await source.getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("button", { name: "移除", exact: true }).click();
+  await page.getByRole("dialog", { name: "移除资料" }).getByRole("button", { name: "移除" }).click();
+  await expect(page.getByText("资料已移除。")).toBeVisible();
+  await expect(page.getByText("没有匹配的资料。")).toBeVisible();
+});

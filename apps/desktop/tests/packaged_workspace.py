@@ -9,6 +9,7 @@ import selectors
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager, suppress
@@ -121,6 +122,7 @@ async def verify_mcp_client(database: str, dataset_id: str, task_id: str) -> Non
         assert result["task_id"] == task_id
         knowledge = await client.call_tool("find_knowledge", {"query": "Replenishment"})
         assert knowledge.structured_content["hits"][0]["name"] == "release-notes.md"
+        assert knowledge.structured_content["mode"] == "hybrid"
 
 
 def verify(archive: Path) -> None:
@@ -153,6 +155,15 @@ def verify(archive: Path) -> None:
                 headers={"Content-Type": "text/plain"},
             ) as response:
                 assert response.status == 201
+            deadline = time.monotonic() + 20
+            while True:
+                with request(f"datasets/{dataset_id}/knowledge/index") as status:
+                    indexed = json.load(status)
+                assert indexed["model_available"]
+                if indexed["indexed_chunks"] == indexed["total_chunks"] > 0:
+                    break
+                assert time.monotonic() < deadline, "Bundled indexing did not complete"
+                time.sleep(0.25)
 
             amazon = (
                 b"Date,Ordered Product Sales,Total Order Items,Units Refunded\n"

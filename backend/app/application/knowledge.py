@@ -9,8 +9,10 @@ from app.domain.knowledge import (
     KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeHit,
+    KnowledgeIndex,
     KnowledgeResults,
     KnowledgeSource,
+    SearchMode,
     split_chunks,
     tokens,
     unique_terms,
@@ -22,7 +24,14 @@ MAX_DOCUMENT_BYTES: Final = 512 * 1024
 class KnowledgeReader(Protocol):
     def search(
         self, dataset_id: str, phrase: str, terms: list[str], limit: int
-    ) -> list[KnowledgeHit]: ...
+    ) -> tuple[list[KnowledgeHit], SearchMode]: ...
+
+
+class SemanticEncoder(Protocol):
+    revision: str
+
+    def passages(self, texts: list[str]) -> list[bytes]: ...
+    def query(self, text: str) -> bytes: ...
 
 
 def search_knowledge(
@@ -36,10 +45,12 @@ def search_knowledge(
     terms = unique_terms(tokens(query))[:32]
     if not terms:
         raise InvalidKnowledge("请输入包含文字或数字的关键词。")
-    return KnowledgeResults(dataset_id, query, store.search(dataset_id, query, terms, limit))
+    hits, mode = store.search(dataset_id, query, terms, limit)
+    return KnowledgeResults(dataset_id, query, hits, mode)
 
 
 class KnowledgeStore(KnowledgeReader, Protocol):
+    def index_status(self, dataset_id: str) -> KnowledgeIndex: ...
     def list_documents(self, dataset_id: str) -> list[KnowledgeDocument]: ...
     def get_source(self, dataset_id: str, document_id: str) -> KnowledgeSource: ...
     def save_document(

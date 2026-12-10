@@ -24,7 +24,7 @@ export function knowledgeView(datasets: Dataset[], datasetId: string, documents:
   return `${heading("知识库", "检索当前数据集的资料，并核对原文出处。", datasetSelect(datasets, datasetId))}
     <div class="panels knowledge" id="knowledge">
       <section class="panel">
-        <div class="panel-head"><h2>检索资料</h2></div>
+        <div class="panel-head"><h2>检索资料</h2><small id="knowledge-index-state"></small></div>
         <form class="knowledge-search" id="knowledge-search">
           <label class="sr-only" for="knowledge-query">检索关键词</label>
           <input id="knowledge-query" name="q" type="search" maxlength="160"
@@ -70,6 +70,7 @@ function message(error: unknown) {
 export function bindKnowledge(container: HTMLElement, datasetId: string) {
   const root = container.querySelector<HTMLElement>("#knowledge")!;
   const searchStatus = root.querySelector<HTMLElement>("#knowledge-search-state")!;
+  const indexStatus = root.querySelector<HTMLElement>("#knowledge-index-state")!;
   const fileStatus = root.querySelector<HTMLElement>("#knowledge-file-state")!;
   const hits = root.querySelector<HTMLElement>("#knowledge-hits")!;
   const documents = root.querySelector<HTMLElement>("#knowledge-documents")!;
@@ -82,6 +83,8 @@ export function bindKnowledge(container: HTMLElement, datasetId: string) {
   let selectedForRemoval = "";
   let sourceRevision = 0;
   let searchRevision = 0;
+  let indexRevision = 0;
+  let pendingRefresh: number | undefined;
   let lastQuery = "";
 
   async function search(query: string) {
@@ -93,9 +96,31 @@ export function bindKnowledge(container: HTMLElement, datasetId: string) {
       const result = await api.searchKnowledge(datasetId, query);
       if (!root.isConnected || revision !== searchRevision) return;
       hits.innerHTML = hitsList(result.hits);
-      searchStatus.textContent = result.hits.length ? `找到 ${result.hits.length} 个片段。` : "没有匹配的资料。";
+      searchStatus.textContent = result.hits.length
+        ? `找到 ${result.hits.length} 个片段。${result.mode === "hybrid" ? " 已使用混合检索。" : ""}`
+        : "没有匹配的资料。";
     } catch (error) {
       if (revision === searchRevision) searchStatus.textContent = message(error);
+    }
+  }
+
+  async function refreshIndex() {
+    if (!root.isConnected) return;
+    const revision = ++indexRevision;
+    window.clearTimeout(pendingRefresh);
+    try {
+      const state = await api.knowledgeIndex(datasetId);
+      if (!root.isConnected || revision !== indexRevision) return;
+      if (!state.model_available) {
+        indexStatus.textContent = "关键词检索";
+      } else if (state.indexed_chunks < state.total_chunks) {
+        indexStatus.textContent = `语义索引 ${state.indexed_chunks}/${state.total_chunks}`;
+        pendingRefresh = window.setTimeout(() => void refreshIndex(), 1000);
+      } else {
+        indexStatus.textContent = "混合检索可用";
+      }
+    } catch (error) {
+      if (revision === indexRevision) indexStatus.textContent = message(error);
     }
   }
 
@@ -103,6 +128,7 @@ export function bindKnowledge(container: HTMLElement, datasetId: string) {
     const updated = await api.knowledgeDocuments(datasetId);
     if (!root.isConnected) return;
     documents.innerHTML = documentsList(updated);
+    void refreshIndex();
     if (lastQuery) await search(lastQuery);
   }
 
@@ -179,4 +205,5 @@ export function bindKnowledge(container: HTMLElement, datasetId: string) {
       fileStatus.textContent = message(error);
     });
   });
+  void refreshIndex();
 }

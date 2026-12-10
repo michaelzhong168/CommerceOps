@@ -20,6 +20,8 @@ if ! interpreter=$(uv python find --managed-python --no-project "$python_version
     interpreter=$(uv python find --managed-python --no-project "$python_version")
 fi
 python_root=$(cd "$(dirname "$interpreter")/.." && pwd)
+model="$root/dist/models/multilingual-e5-small"
+"$interpreter" "$root/scripts/prepare_embedding_model.py" "$model"
 
 (
     cd "$root/apps/web"
@@ -45,6 +47,10 @@ fi
     "$stage/venv/lib/python$python_minor/site-packages/" "$stdlib/site-packages/"
 /usr/bin/rsync -a --exclude=__pycache__ "$root/backend/app/" "$stdlib/site-packages/app/"
 /usr/bin/ditto "$root/apps/web/dist" "$resources/web"
+mkdir -p "$resources/models/multilingual-e5-small"
+cp "$model/model_quantized.onnx" "$model/tokenizer.json" \
+    "$root/apps/desktop/model-notices/LICENSE" "$root/apps/desktop/model-notices/NOTICE" \
+    "$resources/models/multilingual-e5-small/"
 
 export CLANG_MODULE_CACHE_PATH="$release_dir/.swift-cache"
 xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 -O \

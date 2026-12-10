@@ -1,7 +1,7 @@
 import fcntl
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from hmac import compare_digest
@@ -19,6 +19,7 @@ from app.agent.runtime import LangGraphInspection
 from app.application.inspection import Conflict, InspectionService, ResourceMissing
 from app.infrastructure.csv_import import read_dataset
 from app.infrastructure.knowledge_store import SQLiteKnowledgeStore
+from app.infrastructure.semantic_embedding import local_encoder
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 from app.presentation.api import api_router
 from app.presentation.knowledge_api import knowledge_router
@@ -42,7 +43,7 @@ def create_app(
         ).resolve()
     )
     store = SQLiteInspectionStore(database)
-    knowledge = SQLiteKnowledgeStore(store)
+    knowledge = SQLiteKnowledgeStore(store, local_encoder())
     sample_csv = SAMPLE.read_bytes()
 
     @asynccontextmanager
@@ -60,24 +61,41 @@ def create_app(
             service = InspectionService(store, LangGraphInspection())
             stopping = Event()
 
-            def work() -> None:
+            def work(action: Callable[[], bool], failure_message: str) -> None:
                 while not stopping.is_set():
                     try:
-                        if service.run_next():
+                        if action():
                             continue
                     except Exception:
-                        LOG.exception("Inspection worker could not access the task queue")
+                        LOG.exception(failure_message)
+                        stopping.wait(2)
                     stopping.wait(0.2)
 
-            worker = Thread(target=work, name="inspection-worker")
-            worker.start()
+            workers = [
+                Thread(
+                    target=work,
+                    name="inspection-worker",
+                    args=(service.run_next, "Inspection worker could not access the task queue"),
+                )
+            ]
+            if knowledge.encoder is not None:
+                workers.append(
+                    Thread(
+                        target=work,
+                        name="knowledge-indexer",
+                        args=(knowledge.index_batch, "Local semantic indexing failed"),
+                    )
+                )
+            for worker in workers:
+                worker.start()
             try:
                 yield
             finally:
                 stopping.set()
-                worker.join()
+                for worker in workers:
+                    worker.join()
 
-    app = FastAPI(title="CommerceOps", version="2.1.4", lifespan=lifespan)
+    app = FastAPI(title="CommerceOps", version="2.1.5", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.middleware("http")

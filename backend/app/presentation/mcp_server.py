@@ -23,6 +23,7 @@ from app.domain.knowledge import (
     KnowledgeResults,
 )
 from app.infrastructure.knowledge_store import SQLiteKnowledgeStore
+from app.infrastructure.semantic_embedding import local_encoder
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 
 READ_ONLY = ToolAnnotations(
@@ -58,7 +59,7 @@ class LatestInspectionReport:
 def create_server(database: Path, dataset_id: str) -> MCPServer[None]:
     store = SQLiteInspectionStore(database, read_only=True)
     dataset = store.get_dataset(dataset_id)
-    knowledge = SQLiteKnowledgeStore(store)
+    knowledge = SQLiteKnowledgeStore(store, local_encoder())
     server: MCPServer[None] = MCPServer(
         "CommerceOps",
         instructions=(

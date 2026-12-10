@@ -1,15 +1,23 @@
+import logging
 import sqlite3
+from itertools import chain
 
 from app.application.inspection import ResourceMissing
+from app.application.knowledge import SemanticEncoder
 from app.domain.knowledge import (
     KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeHit,
+    KnowledgeIndex,
     KnowledgeSource,
+    SearchMode,
     normalize,
     tokens,
 )
+from app.infrastructure.semantic_embedding import fuse_ranks, semantic_ranks
 from app.infrastructure.sqlite_store import SQLiteInspectionStore, now
+
+LOG = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS knowledge_documents (
@@ -30,12 +38,20 @@ CREATE TABLE IF NOT EXISTS knowledge_chunks (
 );
 CREATE INDEX IF NOT EXISTS knowledge_chunks_document ON knowledge_chunks(document_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(title, body);
+CREATE TABLE IF NOT EXISTS knowledge_embeddings (
+    chunk_id INTEGER PRIMARY KEY REFERENCES knowledge_chunks(id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    vector BLOB NOT NULL CHECK(length(vector) = 1536)
+);
 """
 
 
 class SQLiteKnowledgeStore:
-    def __init__(self, workspace: SQLiteInspectionStore) -> None:
+    def __init__(
+        self, workspace: SQLiteInspectionStore, encoder: SemanticEncoder | None = None
+    ) -> None:
         self.workspace = workspace
+        self.encoder = encoder
 
     def initialize(self) -> None:
         with self.workspace.connection() as conn:
@@ -118,15 +134,61 @@ class SQLiteKnowledgeStore:
             if not deleted.rowcount:
                 raise ResourceMissing("当前数据集中没有这份资料。")
 
-    def search(
-        self, dataset_id: str, phrase: str, terms: list[str], limit: int
-    ) -> list[KnowledgeHit]:
-        expression = " OR ".join(f'"{term}"' for term in terms)
-        exact = normalize(phrase)
+    def index_status(self, dataset_id: str) -> KnowledgeIndex:
+        model = self.encoder.revision if self.encoder else ""
         with self.workspace.connection() as conn:
             self.require_dataset(conn, dataset_id)
-            rows = conn.execute(
-                """SELECT d.id AS document_id, d.name, c.line_from, c.line_to, c.text
+            row = conn.execute(
+                """SELECT count(e.chunk_id) AS indexed, count(*) AS total
+                   FROM knowledge_chunks c JOIN knowledge_documents d ON d.id = c.document_id
+                   LEFT JOIN knowledge_embeddings e ON e.chunk_id = c.id AND e.model = ?
+                   WHERE d.dataset_id = ?""",
+                (model, dataset_id),
+            ).fetchone()
+        return KnowledgeIndex(self.encoder is not None, row["indexed"], row["total"])
+
+    def index_batch(self) -> bool:
+        if self.encoder is None:
+            return False
+        model = self.encoder.revision
+        with self.workspace.connection() as conn:
+            pending = conn.execute(
+                """SELECT c.id, c.document_id, c.text, d.name
+                   FROM knowledge_chunks c JOIN knowledge_documents d ON d.id = c.document_id
+                   LEFT JOIN knowledge_embeddings e ON e.chunk_id = c.id AND e.model = ?
+                   WHERE e.chunk_id IS NULL ORDER BY c.id LIMIT 8""",
+                (model,),
+            ).fetchall()
+        if not pending:
+            return False
+        vectors = self.encoder.passages([f"{row['name']}\n{row['text']}" for row in pending])
+        with self.workspace.connection() as conn:
+            conn.executemany(
+                """INSERT INTO knowledge_embeddings(chunk_id, model, vector)
+                   SELECT id, ?, ? FROM knowledge_chunks WHERE id = ? AND document_id = ?
+                   ON CONFLICT(chunk_id) DO UPDATE
+                   SET model = excluded.model, vector = excluded.vector""",
+                [
+                    (model, vector, row["id"], row["document_id"])
+                    for row, vector in zip(pending, vectors, strict=True)
+                ],
+            )
+        return True
+
+    def search(
+        self, dataset_id: str, phrase: str, terms: list[str], limit: int
+    ) -> tuple[list[KnowledgeHit], SearchMode]:
+        expression = " OR ".join(f'"{term}"' for term in terms)
+        exact = normalize(phrase)
+        candidates = limit * 4
+        mode: SearchMode = "keyword"
+        with self.workspace.connection() as conn:
+            conn.execute("BEGIN")
+            self.require_dataset(conn, dataset_id)
+            keyword_ids = [
+                row["id"]
+                for row in conn.execute(
+                    """SELECT c.id
                    FROM knowledge_fts
                    JOIN knowledge_chunks c ON c.id = knowledge_fts.rowid
                    JOIN knowledge_documents d ON d.id = c.document_id
@@ -137,6 +199,43 @@ class SQLiteKnowledgeStore:
                        ELSE 2 END,
                        bm25(knowledge_fts, 3.0, 1.0), c.id
                    LIMIT ?""",
-                (expression, dataset_id, exact, exact, limit),
+                    (expression, dataset_id, exact, exact, candidates),
+                )
+            ]
+            chosen = keyword_ids[:limit]
+            if self.encoder is not None:
+                vectors = conn.execute(
+                    """SELECT e.chunk_id, e.vector FROM knowledge_embeddings e
+                       JOIN knowledge_chunks c ON c.id = e.chunk_id
+                       JOIN knowledge_documents d ON d.id = c.document_id
+                       WHERE d.dataset_id = ? AND e.model = ?""",
+                    (dataset_id, self.encoder.revision),
+                )
+                if (first := vectors.fetchone()) is not None:
+                    try:
+                        query_vector = self.encoder.query(phrase)
+                        semantic_ids = semantic_ranks(
+                            query_vector,
+                            ((row["chunk_id"], row["vector"]) for row in chain((first,), vectors)),
+                            candidates,
+                        )
+                        chosen = fuse_ranks(keyword_ids, semantic_ids, limit)
+                        mode = "hybrid"
+                    except Exception:
+                        LOG.exception("Local semantic search failed; returning keyword results")
+            if not chosen:
+                return [], mode
+            placeholders = ", ".join("?" for _ in chosen)
+            rows = conn.execute(
+                f"""SELECT c.id, d.id AS document_id, d.name, c.line_from, c.line_to, c.text
+                    FROM knowledge_chunks c JOIN knowledge_documents d ON d.id = c.document_id
+                    WHERE d.dataset_id = ? AND c.id IN ({placeholders})""",
+                (dataset_id, *chosen),
             )
-            return [KnowledgeHit(**dict(row)) for row in rows]
+            by_id = {
+                row["id"]: KnowledgeHit(
+                    row["document_id"], row["name"], row["line_from"], row["line_to"], row["text"]
+                )
+                for row in rows
+            }
+        return [by_id[chunk_id] for chunk_id in chosen], mode

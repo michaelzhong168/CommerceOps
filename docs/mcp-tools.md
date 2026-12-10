@@ -9,7 +9,7 @@
 | `get_dataset_summary` | 无 | `dataset` 与 `metrics`，采用巡检 API 的口径和单位 |
 | `get_daily_performance` | `date_from`、`date_to`，格式 YYYY-MM-DD，含首尾，最多 90 个自然日 | `dataset_id`、请求日期区间、`days`。缺失日期保持缺失，无匹配数据时返回空数组 |
 | `get_latest_inspection_report` | `max_findings`，默认 20，范围 1 至 100 | `task_id`、`total_findings` 与 `report`，按任务完成时间选择报告。保留最近的异常日期并按日期升序返回。无已完成报告时，`task_id` 与 `report` 为空 |
-| `find_knowledge` | `query`，1 至 160 字符，`limit` 默认 6，范围 1 至 20 | `dataset_id`、`query` 与带资料文件名、片段原文和行号的 `hits` |
+| `find_knowledge` | `query`，1 至 160 字符，`limit` 默认 6，范围 1 至 20 | `dataset_id`、`query`、`mode` 与带资料文件名、片段原文和行号的 `hits` |
 
 工具参数无工作区路径和数据集选择字段。指定数据集由宿主启动参数决定。同一工作区的其他数据集及报告无法枚举或读取。工具清单没有任务创建、写入、SQL、Shell、文件读取或网络请求能力。MCP 进程仅通过 stdio 接收请求。
 

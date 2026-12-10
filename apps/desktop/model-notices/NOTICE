@@ -1,0 +1,6 @@
+Multilingual E5 small
+Original model: https://huggingface.co/intfloat/multilingual-e5-small
+Upstream project: https://github.com/microsoft/unilm/tree/master/e5
+ONNX INT8 conversion and tokenizer: https://huggingface.co/Xenova/multilingual-e5-small
+Model revision: 761b726dd34fb83930e26aab4e9ac3899aa1fa78
+Distributed under the MIT License.

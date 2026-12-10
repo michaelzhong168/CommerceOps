@@ -14,6 +14,7 @@ from app.domain.knowledge import (
     MAX_SEARCH_HITS,
     InvalidKnowledge,
     KnowledgeDocument,
+    KnowledgeIndex,
     KnowledgeResults,
     KnowledgeSource,
 )
@@ -25,6 +26,10 @@ def knowledge_router(store: KnowledgeStore) -> APIRouter:
     @router.get("/documents")
     def list_documents(dataset_id: str) -> list[KnowledgeDocument]:
         return store.list_documents(dataset_id)
+
+    @router.get("/index")
+    def index_status(dataset_id: str) -> KnowledgeIndex:
+        return store.index_status(dataset_id)
 
     @router.post("/documents", status_code=201)
     async def upload_document(

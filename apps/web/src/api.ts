@@ -101,6 +101,13 @@ interface KnowledgeResults {
   dataset_id: string;
   query: string;
   hits: KnowledgeHit[];
+  mode: "keyword" | "hybrid";
+}
+
+interface KnowledgeIndex {
+  model_available: boolean;
+  indexed_chunks: number;
+  total_chunks: number;
 }
 
 const base = "/api/v1";
@@ -146,6 +153,7 @@ export const api = {
   reportDownload: (id: string) => `${base}${taskPath(id)}/report.md`,
   knowledgeDocuments: (id: string) =>
     request<KnowledgeDocument[]>(`${knowledgePath(id)}/documents`),
+  knowledgeIndex: (id: string) => request<KnowledgeIndex>(`${knowledgePath(id)}/index`),
   importKnowledge: (id: string, file: File) => request<KnowledgeDocument>(
     `${knowledgePath(id)}/documents?name=${encodeURIComponent(file.name)}`,
     { method: "POST", headers: { "Content-Type": "text/plain" }, body: file },

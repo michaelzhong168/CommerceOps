@@ -2,10 +2,12 @@ import re
 import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from typing import Literal
 
 CHUNK_CHARS = 850
 MAX_QUERY_CHARS = 160
 MAX_SEARCH_HITS = 20
+SearchMode = Literal["keyword", "hybrid"]
 HAN = re.compile(r"([\u3400-\u9fff\U00020000-\U0002fa1f]+)")
 WORD = re.compile(r"[^\W_]+")
 
@@ -48,6 +50,14 @@ class KnowledgeResults:
     dataset_id: str
     query: str
     hits: list[KnowledgeHit]
+    mode: SearchMode
+
+
+@dataclass(frozen=True)
+class KnowledgeIndex:
+    model_available: bool
+    indexed_chunks: int
+    total_chunks: int
 
 
 def normalize(value: str) -> str:

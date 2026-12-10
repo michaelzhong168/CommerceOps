@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.application.inspection import InspectionService
-from app.domain.inspection import Dataset
+from app.domain.inspection import DailyPerformance, Dataset, diagnose_revenue_drop
 from app.infrastructure.csv_import import read_dataset
 from app.infrastructure.sqlite_store import SQLiteInspectionStore
 from app.main import create_app
@@ -79,11 +79,71 @@ def test_csv_to_report(client: TestClient):
             "baseline_date": "2026-12-04",
             "revenue_cents": 8008,
             "baseline_cents": 10010,
+            "diagnosis": {
+                "baseline_orders": 10,
+                "orders": 5,
+                "baseline_average_order_cents": 1001,
+                "average_order_cents": 1602,
+                "order_count_effect_cents": -6506,
+                "average_order_value_effect_cents": 4504,
+                "driver": "orders",
+            },
         }
     ]
     download = client.get(API + f"/tasks/{request_id}/report.md")
     assert download.headers["content-disposition"].startswith("attachment;")
     assert "$195.45" in download.text and "2026-12-05" in download.text
+    assert "订单量 −$65.06，客单价 +$45.04" in download.text
+
+
+@pytest.mark.parametrize(
+    "orders,revenue,driver,order_effect,price_effect",
+    [
+        (5, 5000, "orders", -5000, 0),
+        (12, 6000, "average_order_value", 1500, -5500),
+        (8, 6400, "both", -1800, -1800),
+        (0, 0, "insufficient_orders", None, None),
+    ],
+)
+def test_diagnosis_effects(orders, revenue, driver, order_effect, price_effect):
+    baseline = DailyPerformance("2026-12-04", 10_000, 10, 0)
+    day = DailyPerformance("2026-12-05", revenue, orders, 0)
+    diagnosis = diagnose_revenue_drop(baseline, day)
+    assert diagnosis.driver == driver
+    assert diagnosis.order_count_effect_cents == order_effect
+    assert diagnosis.average_order_value_effect_cents == price_effect
+    assert diagnosis.average_order_cents == (revenue // orders if orders else None)
+
+
+def test_legacy_report_is_enriched_without_rewriting_storage(tmp_path: Path):
+    database = tmp_path / "legacy.sqlite3"
+    task_id = str(uuid4())
+    with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)) as client:
+        assert (
+            client.post(
+                API + "/tasks", json={"dataset_id": "sample", "request_id": task_id}
+            ).status_code
+            == 202
+        )
+        assert "succeeded" in client.get(f"{API}/tasks/{task_id}/events").text
+
+        store = SQLiteInspectionStore(database)
+        with store.connection() as conn:
+            conn.execute(
+                "UPDATE tasks SET report = json_remove(report, '$.findings[0].diagnosis') "
+                "WHERE id = ?",
+                (task_id,),
+            )
+        assert store.get_report(task_id).findings[0].diagnosis is None
+
+        response = client.get(f"{API}/tasks/{task_id}/report")
+        finding = response.json()["findings"][0]
+        assert finding["date"] == "2026-12-06"
+        assert finding["diagnosis"]["baseline_orders"] == 74
+        assert finding["diagnosis"]["orders"] == 62
+        assert finding["diagnosis"]["driver"] == "both"
+        assert "订单量与客单价均下降" in client.get(f"{API}/tasks/{task_id}/report.md").text
+        assert store.get_report(task_id).findings[0].diagnosis is None
 
 
 @pytest.mark.parametrize(

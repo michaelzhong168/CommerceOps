@@ -160,6 +160,44 @@ export function reportList(tasks: Task[]) {
       ${taskRows(tasks.filter(task => task.status === "succeeded"), "reports")}</section>`;
 }
 
+const driverNames = {
+  orders: "订单量下降",
+  average_order_value: "客单价下降",
+  both: "订单量与客单价均下降",
+  insufficient_orders: "零订单，无法拆分贡献",
+};
+
+function contribution(value: number | null) {
+  if (value === null) return "无法拆分贡献";
+  const sign = value < 0 ? "−" : value > 0 ? "+" : "";
+  return `销售额贡献 ${sign}${money(Math.abs(value))}`;
+}
+
+function average(value: number | null) {
+  return value === null ? "—" : money(value);
+}
+
+function reportDiagnoses(findings: Report["findings"]) {
+  const diagnosed = findings.flatMap(finding =>
+    finding.diagnosis ? [{ finding, diagnosis: finding.diagnosis }] : []);
+  if (!diagnosed.length) return "";
+  return `<section class="panel diagnosis-panel" aria-labelledby="diagnosis-title">
+    <div class="panel-head"><div><h2 id="diagnosis-title">销售额下降诊断</h2>
+    <p>比较两天的订单量和客单价。正贡献表示抵消了部分下降。</p></div></div>
+    ${diagnosed.map(({ finding: { date, baseline_date }, diagnosis }, index) =>
+      `<details class="diagnosis" ${index === 0 ? "open" : ""}>
+        <summary><span>${escape(date)} <small>对比 ${escape(baseline_date)}</small></span>
+          <strong>${driverNames[diagnosis.driver]}</strong></summary>
+        <dl class="diagnosis-evidence">
+          <div><dt>订单量</dt><dd>${number.format(diagnosis.baseline_orders)} → ${number.format(diagnosis.orders)} 笔
+          <small>${contribution(diagnosis.order_count_effect_cents)}</small></dd></div>
+          <div><dt>客单价</dt><dd>${average(diagnosis.baseline_average_order_cents)} → ${average(diagnosis.average_order_cents)}
+          <small>${contribution(diagnosis.average_order_value_effect_cents)}</small></dd></div>
+        </dl>
+      </details>`).join("")}
+  </section>`;
+}
+
 export function reportDetails(report: Report, taskId: string) {
   return `<a class="backlink text-link" href="#reports">← 返回报告列表</a>
     ${heading("Amazon US · 经营巡检报告", `${escape(report.dataset.name)} · ${range(report.dataset)}`,
@@ -174,5 +212,6 @@ export function reportDetails(report: Report, taskId: string) {
       <td>${escape(finding.baseline_date)}</td><td>${money(finding.baseline_cents)}</td>
       <td><span class="badge failed">−${((1 - finding.revenue_cents / finding.baseline_cents) * 100).toFixed(1)}%</span></td></tr>`).join("")}</tbody></table></div>`
       : '<div class="empty">该区间内未发现符合条件的日期。</div>'}
-    </section>`;
+    </section>
+    ${reportDiagnoses(report.findings)}`;
 }

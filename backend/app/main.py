@@ -73,7 +73,7 @@ def create_app(
                 stopping.set()
                 worker.join()
 
-    app = FastAPI(title="CommerceOps", version="2.1.0", lifespan=lifespan)
+    app = FastAPI(title="CommerceOps", version="2.1.1", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.middleware("http")

@@ -10,12 +10,14 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.application.inspection import InspectionStore
+from app.application.inspection import InspectionStore, read_report
 from app.domain.inspection import (
     DailyPerformance,
     DatasetSummary,
+    Finding,
     Metrics,
     Report,
+    RevenueDriver,
     Task,
     TaskStatus,
     describe,
@@ -40,17 +42,57 @@ def dollars(value: int) -> str:
     return f"${value // 100:,}.{value % 100:02d}"
 
 
+DRIVER_LABELS: dict[RevenueDriver, str] = {
+    "orders": "订单量下降",
+    "average_order_value": "客单价下降",
+    "both": "订单量与客单价均下降",
+    "insufficient_orders": "零订单，无法拆分贡献",
+}
+
+
+def signed_dollars(value: int) -> str:
+    sign = "−" if value < 0 else "+" if value > 0 else ""
+    return sign + dollars(abs(value))
+
+
+def average(value: int | None) -> str:
+    return dollars(value) if value is not None else "—"
+
+
+def finding_markdown(finding: Finding) -> str:
+    lines = [
+        f"- {finding.date} 的销售额为 {dollars(finding.revenue_cents)}，"
+        f"{finding.baseline_date} 为 {dollars(finding.baseline_cents)}。"
+    ]
+    diagnosis = finding.diagnosis
+    if diagnosis is not None:
+        lines.extend(
+            [
+                f"  - {DRIVER_LABELS[diagnosis.driver]}",
+                f"  - 订单量 · {diagnosis.baseline_orders:,} → {diagnosis.orders:,} 笔",
+                f"  - 客单价 · {average(diagnosis.baseline_average_order_cents)}"
+                f" → {average(diagnosis.average_order_cents)}",
+            ]
+        )
+        if (
+            diagnosis.order_count_effect_cents is not None
+            and diagnosis.average_order_value_effect_cents is not None
+        ):
+            lines.append(
+                "  - 销售额变化贡献 · "
+                f"订单量 {signed_dollars(diagnosis.order_count_effect_cents)}，"
+                f"客单价 {signed_dollars(diagnosis.average_order_value_effect_cents)}"
+            )
+    return "\n".join(lines)
+
+
 def markdown(report: Report) -> str:
     dataset = report.dataset
     metrics = report.metrics
     rate = metrics.refund_rate_bps
     rate_text = "—" if rate is None else f"{rate // 100}.{rate % 100:02d}%"
     source = "合成样例" if dataset.source == "sample" else "本地 CSV"
-    findings = [
-        f"- {finding.date} 的销售额为 {dollars(finding.revenue_cents)}，"
-        f"{finding.baseline_date} 为 {dollars(finding.baseline_cents)}。"
-        for finding in report.findings
-    ]
+    findings = [finding_markdown(finding) for finding in report.findings]
     return "\n".join(
         [
             "# Amazon US · 经营巡检报告",
@@ -70,6 +112,7 @@ def markdown(report: Report) -> str:
             "标记较前一连续自然日下降至少 20% 的销售额。基准日销售额须大于零。",
             "",
             *(findings or ["该区间内未发现符合条件的日期。"]),
+            *(["", "销售额贡献按订单量与客单价拆分，可用于确定复查方向。"] if findings else []),
             "",
         ]
     )
@@ -161,11 +204,11 @@ def api_router(store: InspectionStore, sample_csv: bytes) -> APIRouter:
 
     @router.get("/tasks/{task_id}/report")
     def report(task_id: UUID) -> Report:
-        return store.get_report(str(task_id))
+        return read_report(store, str(task_id))
 
     @router.get("/tasks/{task_id}/report.md", response_class=Response)
     def report_download(task_id: UUID) -> Response:
-        content = markdown(store.get_report(str(task_id)))
+        content = markdown(read_report(store, str(task_id)))
         return Response(
             content,
             media_type="text/markdown",

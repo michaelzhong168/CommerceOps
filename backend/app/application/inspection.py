@@ -1,8 +1,16 @@
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Protocol
 
-from app.domain.inspection import Dataset, DatasetSummary, Report, Task, TaskStatus
+from app.domain.inspection import (
+    Dataset,
+    DatasetSummary,
+    Report,
+    Task,
+    TaskStatus,
+    diagnose_revenue_drop,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -31,6 +39,26 @@ class InspectionStore(Protocol):
 
 class InspectionRuntime(Protocol):
     def run(self, dataset: Dataset) -> Iterator[int | Report]: ...
+
+
+def read_report(store: InspectionStore, task_id: str) -> Report:
+    report = store.get_report(task_id)
+    if all(finding.diagnosis is not None for finding in report.findings):
+        return report
+
+    days = {day.date: day for day in store.get_dataset(report.dataset.id).days}
+    return replace(
+        report,
+        findings=tuple(
+            replace(
+                finding,
+                diagnosis=diagnose_revenue_drop(days[finding.baseline_date], days[finding.date]),
+            )
+            if finding.diagnosis is None
+            else finding
+            for finding in report.findings
+        ),
+    )
 
 
 class InspectionService:

@@ -39,8 +39,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - uses: oven-sh/setup-bun@v2
       - run: apps/desktop/build.sh
-      - run: python3 apps/desktop/tests/packaged_workspace.py dist/desktop/CommerceOps-2.1.0-macOS-arm64.zip
+      - run: python3 apps/desktop/tests/packaged_workspace.py dist/desktop/CommerceOps-*-macOS-arm64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: commerceops-macos-arm64
-          path: dist/desktop/CommerceOps-2.1.0-macOS-arm64.zip
+          path: dist/desktop/CommerceOps-*-macOS-arm64.zip

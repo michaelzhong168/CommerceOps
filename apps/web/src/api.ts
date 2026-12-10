@@ -40,15 +40,28 @@ export interface Task {
   error: string | null;
 }
 
+interface RevenueDiagnosis {
+  baseline_orders: number;
+  orders: number;
+  baseline_average_order_cents: number | null;
+  average_order_cents: number | null;
+  order_count_effect_cents: number | null;
+  average_order_value_effect_cents: number | null;
+  driver: "orders" | "average_order_value" | "both" | "insufficient_orders";
+}
+
+export interface Finding {
+  date: string;
+  baseline_date: string;
+  revenue_cents: number;
+  baseline_cents: number;
+  diagnosis?: RevenueDiagnosis | null;
+}
+
 export interface Report {
   dataset: Dataset;
   metrics: Metrics;
-  findings: {
-    date: string;
-    baseline_date: string;
-    revenue_cents: number;
-    baseline_cents: number;
-  }[];
+  findings: Finding[];
 }
 
 const base = "/api/v1";

@@ -18,6 +18,11 @@ test("导入经营数据，运行巡检并下载报告", async ({ page }) => {
   await page.getByRole("link", { name: "打开报告" }).click();
   await expect(page.getByRole("table").getByText("2026-12-05")).toBeVisible();
   await expect(page.getByText("−30.0%")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "销售额下降诊断" })).toBeVisible();
+  await expect(page.getByText("25 → 14 笔")).toBeVisible();
+  await expect(page.getByText("$40.00 → $50.00")).toBeVisible();
+  await expect(page.getByText("销售额贡献 −$495.00")).toBeVisible();
+  await expect(page.getByText("销售额贡献 +$195.00")).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "下载 Markdown" }).click();
   expect((await download).suggestedFilename()).toMatch(/^inspection-.*\.md$/);

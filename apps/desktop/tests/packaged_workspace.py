@@ -121,13 +121,18 @@ def verify(archive: Path) -> None:
                 findings = json.load(report)["findings"]
                 assert findings[0]["date"] == "2026-12-05"
                 assert findings[0]["revenue_cents"] == 70_000
+                diagnosis = findings[0]["diagnosis"]
+                assert diagnosis["order_count_effect_cents"] == -49_500
+                assert diagnosis["average_order_value_effect_cents"] == 19_500
 
         with (
             workspace(app, database) as request,
             request(f"tasks/{task_id}/report.md") as download,
         ):
             assert task_id in download.headers["Content-Disposition"]
-            assert "$1,700.00" in download.read().decode()
+            document = download.read().decode()
+            assert "$1,700.00" in document
+            assert "订单量 −$495.00，客单价 +$195.00" in document
         print(
             "Relocated app: signed, authenticated, imported CSV, streamed task, exported report, and restored data."
         )

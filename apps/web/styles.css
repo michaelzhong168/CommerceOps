@@ -125,6 +125,15 @@ h2 { font-size: 17px; line-height: 1.35; }
 .step-icon.done { background: #e7f5eb; color: #276543; }
 .backlink { margin-top: -10px; margin-bottom: 5px; }
 .table-wrap { overflow: auto; }
+.diagnosis-panel { margin-top: 16px; }
+.diagnosis { border-top: 1px solid var(--edge); }
+.diagnosis summary { cursor: pointer; padding: 12px 0; }
+.diagnosis summary span { margin-inline: 5px 12px; }
+.diagnosis summary small { margin-inline-start: 4px; }
+.diagnosis-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 10px; margin: 0 0 12px; }
+.diagnosis-evidence > div { padding: 10px 12px; border-radius: 8px; background: var(--purple-light); }
+.diagnosis-evidence dd { margin: 2px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.diagnosis-evidence small { display: block; font-weight: 400; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
 th, td { padding: 11px 12px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
 th { color: #5e5770; background: #f9f8fc; font-size: 12px; }

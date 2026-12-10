@@ -5,6 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi==0.143.2",
     "langgraph==1.2.25",
+    "mcp==2.3.0",
     "uvicorn==0.54.0",
 ]
 

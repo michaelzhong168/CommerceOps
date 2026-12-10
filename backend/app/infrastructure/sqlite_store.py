@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     CHECK ((status = 'succeeded') = (report IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS tasks_status_created ON tasks(status, created_at);
+CREATE INDEX IF NOT EXISTS tasks_latest_report ON tasks(dataset_id, updated_at DESC, id DESC)
+    WHERE status = 'succeeded';
 """
 TASK_FIELDS = """
 SELECT tasks.id, dataset_id, datasets.name AS dataset_name,
@@ -58,12 +60,14 @@ def now() -> str:
 
 
 class SQLiteInspectionStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
         self.path = path
+        self.read_only = read_only
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.path)) as conn, conn:
+        database = self.path.resolve().as_uri() + "?mode=ro" if self.read_only else self.path
+        with closing(sqlite3.connect(database, uri=self.read_only)) as conn, conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")
             yield conn
@@ -208,3 +212,12 @@ class SQLiteInspectionStore:
         if row["report"] is None:
             raise Conflict("此任务尚无报告。")
         return REPORT.validate_json(row["report"])
+
+    def latest_report_task(self, dataset_id: str) -> str | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                """SELECT id FROM tasks WHERE dataset_id = ? AND status = 'succeeded'
+                   ORDER BY updated_at DESC, id DESC LIMIT 1""",
+                (dataset_id,),
+            ).fetchone()
+        return None if row is None else str(row["id"])

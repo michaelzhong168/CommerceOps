@@ -1,5 +1,6 @@
 """Exercise the relocated app's bundled service without host Python dependencies."""
 
+import asyncio
 import http.cookiejar
 import json
 import os
@@ -93,6 +94,33 @@ def run_inspection(request, file_name: str, data: bytes) -> str:
     return task_id
 
 
+async def verify_mcp_client(database: str, dataset_id: str, task_id: str) -> None:
+    # This process runs with the relocated bundle's Python and installed dependencies.
+    from mcp import Client, StdioServerParameters
+
+    command = StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-I",
+            "-B",
+            "-m",
+            "app.presentation.mcp_server",
+            "--database",
+            database,
+            "--dataset-id",
+            dataset_id,
+        ],
+    )
+    async with Client(command, read_timeout_seconds=10) as client:
+        tools = (await client.list_tools()).tools
+        assert len(tools) == 3
+        totals = (await client.call_tool("get_dataset_summary")).structured_content
+        assert totals["dataset"]["id"] == dataset_id
+        assert totals["metrics"]["revenue_cents"] == 170_000
+        result = (await client.call_tool("get_latest_inspection_report")).structured_content
+        assert result["task_id"] == task_id
+
+
 def verify(archive: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="CommerceOps relocated ") as temp:
         directory = Path(temp)
@@ -109,7 +137,9 @@ def verify(archive: Path) -> None:
             )
             task_id = run_inspection(request, "release-check.csv", csv)
             with request(f"tasks/{task_id}/report") as report:
-                findings = json.load(report)["findings"]
+                payload = json.load(report)
+                dataset_id = payload["dataset"]["id"]
+                findings = payload["findings"]
                 assert findings[0]["date"] == "2026-12-05"
                 assert findings[0]["revenue_cents"] == 70_000
                 diagnosis = findings[0]["diagnosis"]
@@ -133,11 +163,29 @@ def verify(archive: Path) -> None:
                 assert "订单项数 · 1,700 项" in document
                 assert "退款额 · 未提供" in document
                 assert "订单项数 −$600.00，每订单项销售额 $0.00" in document
+            runtime = app / "Contents" / "Resources" / "runtime" / "bin" / "python3.13"
+            subprocess.run(
+                [
+                    runtime,
+                    "-I",
+                    "-B",
+                    Path(__file__).resolve(),
+                    "--mcp-client",
+                    database,
+                    dataset_id,
+                    task_id,
+                ],
+                check=True,
+                timeout=30,
+            )
         print(
             "Relocated app: signed, authenticated, imported both CSV formats, "
-            "streamed tasks, and exported reports after restart."
+            "exported reports after restart, and served read-only MCP tools."
         )
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]).resolve())
+    if sys.argv[1] == "--mcp-client":
+        asyncio.run(verify_mcp_client(*sys.argv[2:]))
+    else:
+        verify(Path(sys.argv[1]).resolve())

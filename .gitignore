@@ -1,0 +1,15 @@
+.DS_Store
+.commerceops/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+dist/
+artifacts/*/.artifact*
+artifacts/*/.sharing.json
+artifacts/*/_agent/
+artifacts/*/history/
+playwright-report/
+test-results/

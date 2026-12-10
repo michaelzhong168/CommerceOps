@@ -1,0 +1,47 @@
+# CommerceOps
+
+CommerceOps 是跨境电商运营工作区。首个实施单元支持在本地导入 Amazon US 每日经营 CSV、运行经营巡检，并查看和下载带数据依据的报告。
+
+## macOS 桌面版
+
+适用于 Apple Silicon Mac，系统版本为 macOS 15 或更新。解压 `CommerceOps-2.1.0-macOS-arm64.zip` 后，双击打开 `CommerceOps.app`。应用可直接使用内置合成样例，也可导入 UTF-8 编码的 Amazon US 每日经营汇总。执行巡检后，可用系统保存面板导出 Markdown。
+
+桌面工作区保存在 `~/Library/Application Support/CommerceOps/workspace.sqlite3`。可从菜单「文件 → 打开数据目录」查看。桌面版和项目内的开发工作区各自保存数据。
+
+在安装了 Xcode、Bun 和 uv 的 Apple Silicon Mac 上执行：
+
+```sh
+apps/desktop/build.sh
+python3 apps/desktop/tests/packaged_workspace.py dist/desktop/CommerceOps-2.1.0-macOS-arm64.zip
+```
+
+构建产物位于 `dist/desktop/`。当前构建使用本地临时签名。向其他用户公开发行还需要 Developer ID 签名、公证和发行渠道。
+
+## 本地启动 Web 版
+
+需要 macOS 或 Linux、Python 3.13+、uv 和 Bun。
+
+```sh
+cd apps/web
+bun install --frozen-lockfile
+bun run build
+cd ../../backend
+uv sync --locked
+uv run --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8765
+```
+
+打开 [经营工作台](http://127.0.0.1:8765)。可直接使用已内置的合成样例，或从「数据导入」下载样例 CSV，导入自己的数据后在「巡检任务」选择数据集。完成后打开报告并下载 Markdown。
+
+经营数据、任务及报告存放在项目根目录的 `.commerceops/workspace.sqlite3`。可通过 `COMMERCEOPS_DB` 指定另一个本地数据库。服务以单进程、回环地址运行。OpenAPI 在 [接口文档](http://127.0.0.1:8765/docs) 可查看。
+
+## 验证
+
+在 `backend` 中运行 `uv run --no-sync pytest`、`uv run --no-sync mypy app` 和 `uv run --no-sync ruff check`。
+在 `apps/web` 中运行 `bun run lint`、`bun run typecheck`、`bun run build`、`bunx playwright install chromium` 和 `bun run test:e2e`。端到端测试使用独立临时数据库。也可用 `COMMERCEOPS_CHROMIUM` 指定本机 Chrome 可执行文件。
+
+## 工程文档
+
+- [开发总纲](PROJECT_PLAN.md)
+- [架构总纲](ARCHITECTURE.md)
+- [经营巡检接口与业务口径](docs/inspection-contract.md)
+- [Open Artifacts 设计画布源文件](artifacts/commerceops-亚马逊经营工作台/project/)

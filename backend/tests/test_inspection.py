@@ -1,0 +1,160 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.application.inspection import InspectionService
+from app.domain.inspection import Dataset
+from app.infrastructure.csv_import import read_dataset
+from app.infrastructure.sqlite_store import SQLiteInspectionStore
+from app.main import create_app
+
+CSV = (
+    b"date,revenue,orders,refunds\r\n"
+    b"2026-12-04,100.10,10,12.30\r\n"
+    b"2026-12-05,80.08,5,0\r\n"
+    b"2026-12-07,15.27,1,0.12\r\n"
+)
+HEADER = b"date,revenue,orders,refunds\n"
+API = "/api/v1"
+
+
+@pytest.fixture
+def client(tmp_path: Path):
+    app = create_app(tmp_path / "test.sqlite3", allowed_hosts=("testserver",), frontend=None)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def upload(client: TestClient, payload: bytes):
+    return client.post(
+        API + "/datasets",
+        params={"name": "测试汇总.csv"},
+        content=payload,
+        headers={"Content-Type": "text/csv"},
+    )
+
+
+def test_csv_to_report(client: TestClient):
+    sample = client.get(API + "/sample.csv")
+    assert sample.status_code == 200
+    assert sample.content.startswith(HEADER)
+    imported = upload(client, b"\xef\xbb\xbf" + CSV)
+    assert imported.status_code == 201, imported.text
+    dataset_id = imported.json()["id"]
+    assert upload(client, CSV).json()["id"] == dataset_id
+
+    details = client.get(API + f"/datasets/{dataset_id}").json()
+    assert details["metrics"] == {
+        "revenue_cents": 19545,
+        "orders": 16,
+        "refund_cents": 1242,
+        "refund_rate_bps": 635,
+    }
+    request_id = str(uuid4())
+    request = {"dataset_id": dataset_id, "request_id": request_id}
+    created = client.post(API + "/tasks", json=request)
+    assert created.status_code == 202
+    assert client.post(API + "/tasks", json=request).json()["id"] == request_id
+    assert client.post(API + "/tasks", json={**request, "dataset_id": "sample"}).status_code == 409
+
+    stream = client.get(API + f"/tasks/{request_id}/events")
+    assert stream.headers["content-type"].startswith("text/event-stream")
+    snapshots = [
+        json.loads(line.removeprefix("data: "))
+        for line in stream.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert snapshots[-1]["status"] == "succeeded"
+    assert snapshots[-1]["completed_steps"] == 3
+    report = client.get(API + f"/tasks/{request_id}/report").json()
+    assert report["dataset"]["id"] == dataset_id
+    assert report["metrics"] == details["metrics"]
+    assert report["findings"] == [
+        {
+            "date": "2026-12-05",
+            "baseline_date": "2026-12-04",
+            "revenue_cents": 8008,
+            "baseline_cents": 10010,
+        }
+    ]
+    download = client.get(API + f"/tasks/{request_id}/report.md")
+    assert download.headers["content-disposition"].startswith("attachment;")
+    assert "$195.45" in download.text and "2026-12-05" in download.text
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"date,orders,revenue,refunds\n",
+        HEADER,
+        HEADER + b"2026-02-30,1.00,1,0\n",
+        HEADER + b"2026-02-01,1.001,1,0\n",
+        HEADER + b"2026-02-01,1.00,-1,0\n",
+        HEADER + b"2026-02-01,1.00,1,-1\n",
+        HEADER + b"2026-02-01,1.00,1,0\n2026-02-01,2.00,1,0\n",
+        HEADER + b'2026-02-01,"1.00,1,0\n',
+        b"\xff\xff",
+    ],
+)
+def test_invalid_csv_is_atomic(client: TestClient, payload: bytes):
+    assert upload(client, payload).status_code == 422
+    assert [dataset["id"] for dataset in client.get(API + "/datasets").json()] == ["sample"]
+
+
+def test_zero_revenue_and_request_boundary(client: TestClient):
+    imported = upload(client, HEADER + b"2026-02-01,0,0,4.20\n").json()
+    details = client.get(API + "/datasets/" + imported["id"]).json()
+    assert details["metrics"]["refund_rate_bps"] is None
+    assert upload(client, b"x" * (2 * 1024 * 1024 + 1)).status_code == 413
+    assert (
+        client.post(
+            API + "/datasets?name=a",
+            headers={"Content-Type": "text/csv", "Origin": "https://foreign.example"},
+            content=CSV,
+        ).status_code
+        == 403
+    )
+    assert client.get(API + "/datasets", headers={"Host": "foreign.example"}).status_code == 400
+
+
+def test_claim_and_restart(tmp_path: Path):
+    database = tmp_path / "restart.sqlite3"
+    with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)):
+        pass
+
+    store = SQLiteInspectionStore(database)
+    request_id = str(uuid4())
+    assert store.create_task("sample", request_id).status == "queued"
+    with ThreadPoolExecutor(max_workers=4) as threads:
+        claims = list(threads.map(lambda _: store.claim_task(), range(4)))
+    assert sum(task is not None for task in claims) == 1
+    store.record_step(request_id, 1)
+    with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)) as client:
+        assert "succeeded" in client.get(API + f"/tasks/{request_id}/events").text
+        assert client.get(API + f"/tasks/{request_id}/report").status_code == 200
+
+    with TestClient(create_app(database, allowed_hosts=("testserver",), frontend=None)) as client:
+        assert client.get(API + f"/tasks/{request_id}").json()["status"] == "succeeded"
+
+
+def test_worker_failure_preserves_task(tmp_path: Path):
+    class BrokenRuntime:
+        def run(self, _dataset: Dataset):
+            yield 1
+            raise RuntimeError("broken graph")
+
+    store = SQLiteInspectionStore(tmp_path / "failure.sqlite3")
+    store.initialize()
+    dataset = read_dataset("失败重试样例", CSV)
+    store.save_dataset(dataset)
+    request_id = str(uuid4())
+    store.create_task(dataset.id, request_id)
+    assert InspectionService(store, BrokenRuntime()).run_next()
+    task = store.get_task(request_id)
+    assert task.status == "failed"
+    assert task.completed_steps == 1
+    assert task.error

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>经营工作台</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>
+body{margin:0;background:#f6f7fb;color:#1b2032;font:14px/1.5 Inter,system-ui,"PingFang SC",sans-serif}
+*{box-sizing:border-box} h1,h2,p{margin:0} button{font:inherit;cursor:pointer} button:focus-visible{outline:3px solid #9e8cfb;outline-offset:3px}
+.titlebar{height:38px;background:#f6f7fb;border-bottom:1px solid #dedfea;display:grid;place-items:center;position:relative;color:#464458;font-weight:700;font-size:12px}.window-controls{display:flex;position:absolute;left:15px;gap:8px}.window-controls i{width:12px;height:12px;border-radius:50%;background:#f46057}.window-controls i:nth-child(2){background:#f8bd45}.window-controls i:nth-child(3){background:#55c857}.frame{min-height:calc(100vh - 38px);display:flex;flex-wrap:wrap}.side{flex:1 0 230px;background:#1b1a2b;color:#f5f3fb;padding:27px 17px;display:flex;flex-direction:column;gap:24px}.main{flex:999 1 560px;min-width:0}
+.brand,.store,.top,.actions,.hero,.metric-title,.card-head,.task,.navbtn{display:flex;align-items:center}.brand{gap:10px;font-size:19px;font-weight:800;letter-spacing:-.6px;padding:0 7px}.logo{width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:#7c5df1}.store{gap:10px;padding:10px;border:1px solid #454156;border-radius:9px}.store b,.store small{display:block}.store small,.side-note{color:#c1bbd4}.store-icon{display:grid;place-items:center;width:32px;height:32px;background:#37304f;border-radius:7px;color:#dfd4ff;font-weight:750}.side-note{padding:0 10px;margin-top:auto;font-size:12px}
+.nav{display:grid;gap:5px}.nav-label{color:#c1bbd4;font-size:11px;letter-spacing:1px;padding:2px 10px 7px}.navbtn{width:100%;gap:11px;min-height:44px;border:0;border-radius:8px;background:transparent;color:#e3def2;padding:0 10px;text-align:left}.navbtn.active{background:#3a2e5b;color:#fff}.navbtn:hover{background:#332a4c}
+.top{height:63px;background:#fff;border-bottom:1px solid #e6e7ef;justify-content:space-between;padding:0 32px;font-weight:650}.top span,.muted{color:#65677c}.top b{color:#24243a}.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:#efebff;color:#4d368d;font-size:12px;font-weight:700;white-space:nowrap}.pill::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.content{max-width:1390px;margin:auto;padding:28px 32px}.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:21px}.pagehead h1{font-size:32px;letter-spacing:-1.1px;line-height:1.25}.pagehead p{margin-top:6px}.actions{gap:10px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 15px;border:1px solid #dcddea;border-radius:8px;background:#fff;color:#292738;font-weight:700}.btn:hover{background:#f3efff}.btn.primary{background:#6242d9;border-color:#6242d9;color:white}.btn.primary:hover{background:#5132bd}
+.hero{position:relative;overflow:hidden;justify-content:space-between;min-height:208px;padding:26px 28px;background:#ede7ff;border:1px solid #e4dafd;border-radius:14px;margin-bottom:20px}.hero-copy{z-index:1}.hero strong{display:flex;align-items:center;gap:8px;color:#573aaf;font-size:12px;letter-spacing:.4px}.hero h2{font-size:27px;line-height:1.3;margin:8px 0 5px}.hero p{color:#5c5375;margin-bottom:16px}.orb{width:280px;height:178px;position:absolute;right:6%;top:13px;opacity:.96}.hero .btn{background:#fff;color:#5139a0;border-color:#dcd0ff}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:14px;margin-bottom:18px}.metric,.card{background:#fff;border:1px solid #e5e5ef;border-radius:12px;min-width:0}.metric{padding:15px 17px}.metric-title{gap:8px;color:#65677c;font-weight:650}.metric b{font-size:26px;display:block;margin:4px 0 2px;font-variant-numeric:tabular-nums;letter-spacing:-.6px}.metric small{color:#65677c}.metric-icon{display:grid;place-items:center;background:#f1edff;border-radius:7px;width:26px;height:26px;color:#6242d9;font-size:14px}
+.panels{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px}.card{padding:18px}.card-head{justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.card h2{font-size:17px}.card p{margin-top:4px}.chart{width:100%;height:192px;display:block}.task{gap:10px;padding:12px 0;border-bottom:1px solid #ececf4}.task:last-child{border-bottom:0}.task div{flex:1}.task small{color:#65677c;display:block}.textbtn{border:0;background:none;color:#573aaf;min-height:44px;font-weight:750}.step{padding:10px 0;border-bottom:1px solid #ececf4}.flow{max-width:720px}.flow .actions{margin-top:16px}.field{display:grid;gap:8px;max-width:340px;margin-top:18px}.field select{border:1px solid #dcddea;border-radius:8px;background:white;padding:11px;font:inherit;color:inherit}.evidence{width:100%;border-collapse:collapse;margin-top:12px}.evidence th,.evidence td{padding:10px;text-align:left;border-bottom:1px solid #ececf4}.evidence th{font-size:12px;color:#65677c}.drop{display:grid;gap:8px;padding:20px;border:1px dashed #c5b5f3;border-radius:10px}.sample{padding:12px;background:#f5f1ff;border-radius:8px;margin:12px 0;color:#41336d}
+@media(max-width:850px){.side{padding:14px;gap:14px}.side-note,.nav-label{display:none}.nav{display:flex;flex-wrap:wrap}.navbtn{width:auto}.content,.top{padding-left:16px;padding-right:16px}.panels{grid-template-columns:1fr}.orb{right:-100px;opacity:.27}}
+</style></helmet>
+<header class="titlebar"><span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>CommerceOps</header>
+<div class="frame">
+  <aside class="side">
+    <div class="brand"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11.5 12 6l9 5.5L12 17zM5 16l7 4 7-4M8 8.5V4m4 2V2m4 6.5V4"/></svg></span>CommerceOps</div>
+    <div class="store"><span class="store-icon">US</span><div><b>Amazon 美国站</b><small>本地工作区</small></div></div>
+    <nav class="nav" aria-label="工作区"><div class="nav-label">运营空间</div>
+      <sc-for list="{{ nav }}" as="link" hint-placeholder-count="4"><button class="{{ link.css }}" onClick="{{ link.choose }}"><span aria-hidden="true">{{ link.icon }}</span>{{ link.label }}</button></sc-for>
+    </nav>
+    <div class="side-note">本地工作区 · V2.1</div>
+  </aside>
+  <div class="main">
+    <header class="top"><div><span>运营空间</span> &nbsp;/&nbsp; <b>{{ pageTitle }}</b></div><span class="pill">交互原型 · 示例数据</span></header>
+    <main class="content">
+      <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+        <div class="pagehead"><div><h1>经营工作台</h1><p class="muted">查看经营表现，发起巡检并追踪结果。</p></div><div class="actions"><button class="btn" onClick="{{ openData }}">↑ &nbsp; 导入 CSV</button><button class="btn primary" onClick="{{ openTasks }}">＋ &nbsp; 新建巡检</button></div></div>
+        <section class="hero">
+          <div class="hero-copy"><strong>✦ &nbsp; 经营巡检 Agent</strong><h2>今天的店铺经营怎么样？</h2><p>汇总每日销售、订单与退款，定位值得复查的日期。</p><button class="btn" onClick="{{ openTasks }}">开始经营巡检 &nbsp; →</button></div>
+          <svg class="orb" viewBox="0 0 280 178" fill="none" aria-hidden="true"><circle cx="169" cy="89" r="77" fill="#e2d7ff"/><ellipse cx="162" cy="90" rx="108" ry="41" transform="rotate(-24 162 90)" stroke="#b7a2f4"/><ellipse cx="162" cy="90" rx="120" ry="53" transform="rotate(-24 162 90)" stroke="#ccbaf9"/><rect x="83" y="42" width="146" height="96" rx="13" fill="#faf7ff" stroke="#c9b5f8"/><path d="M98 116h116M98 95h116M98 74h116" stroke="#e5dbf9"/><path d="m101 112 23-11 17 5 24-23 17 6 28-29" stroke="#7251dd" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="209" cy="62" r="5" fill="#7251dd"/><circle cx="58" cy="124" r="6" fill="#9c81f0"/><circle cx="242" cy="49" r="4" fill="#9c81f0"/></svg>
+        </section>
+        <section class="metrics" aria-label="经营指标"><sc-for list="{{ metrics }}" as="metric" hint-placeholder-count="4"><article class="metric"><div class="metric-title"><span class="metric-icon" aria-hidden="true">{{ metric.icon }}</span>{{ metric.label }}</div><b>{{ metric.value }}</b><small>{{ metric.note }}</small></article></sc-for></section>
+        <div class="panels">
+          <section class="card"><div class="card-head"><div><h2>销售趋势</h2><p class="muted">每日销售额 · USD</p></div><span class="pill">7 日样例</span></div>
+            <svg class="chart" viewBox="0 0 550 185" role="img" aria-label="七天销售额示意图"><path d="M48 20H530M48 54H530M48 88H530M48 122H530M48 151H530" stroke="#eceaf4"/><path d="M50 110l78-28 80 14 80-36 80 13 80-33 80-16v127H50Z" fill="#f0eaff"/><path d="m50 110 78-28 80 14 80-36 80 13 80-33 80-16" stroke="#7654e9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><g fill="#65677c" font-size="11"><text x="1" y="24">5,000</text><text x="1" y="59">4,000</text><text x="1" y="93">3,000</text><text x="1" y="127">2,000</text><text x="45" y="175">12/04</text><text x="119" y="175">12/05</text><text x="198" y="175">12/06</text><text x="278" y="175">12/07</text><text x="358" y="175">12/08</text><text x="438" y="175">12/09</text><text x="508" y="175">12/10</text></g></svg>
+          </section>
+          <section class="card"><div class="card-head"><div><h2>最近任务</h2><p class="muted">巡检进度与交付物</p></div><button class="textbtn" onClick="{{ openTasks }}">查看任务 →</button></div><sc-for list="{{ recent }}" as="task" hint-placeholder-count="2"><div class="task"><span class="metric-icon" aria-hidden="true">≡</span><div><b>{{ task.name }}</b><small>{{ task.meta }}</small></div><span class="pill">{{ task.status }}</span></div></sc-for></section>
+        </div>
+      </sc-if>
+      <sc-if value="{{ isData }}" hint-placeholder-val="{{ false }}">
+        <div class="pagehead"><div><h1>数据导入</h1><p class="muted">上传 Amazon US 每日经营汇总。</p></div></div>
+        <div class="panels"><section class="card"><h2>选择经营数据</h2><p class="muted">每个日期一行，金额以美元计。</p>
+          <div class="sample"><code>date,revenue,orders,refunds</code><br><code>2026-12-04,2430.00,56,62.00</code></div>
+          <label class="drop"><b>选择 CSV 文件</b><small class="muted">UTF-8 · 不超过 2 MiB</small><input type="file" accept=".csv,text/csv" onChange="{{ chooseFile }}"></label>
+          <div class="actions" style="margin-top:16px"><button class="btn primary" onClick="{{ importData }}">确认导入</button></div><p role="status">{{ importNotice }}</p>
+        </section><section class="card"><h2>工作区数据集</h2><div class="task"><div><b>Amazon US · 7 日样例</b><small>2026-12-04 至 2026-12-10</small></div><span class="pill">合成样例</span></div></section></div>
+      </sc-if>
+      <sc-if value="{{ isTasks }}" hint-placeholder-val="{{ false }}">
+        <div class="pagehead"><div><h1>巡检任务</h1><p class="muted">选择数据集、运行巡检，并查看每一步的结果。</p></div></div>
+        <div class="panels"><section class="card flow"><h2>新建经营巡检</h2><p class="muted">分析每日经营指标，检查相邻日期的销售额下降。</p>
+          <label class="field">数据来源<select onChange="{{ chooseSource }}"><option>Amazon US · 7 日样例</option><sc-if value="{{ hasImport }}" hint-placeholder-val="{{ false }}"><option>{{ imported }}</option></sc-if></select></label>
+          <div class="actions"><button class="btn primary" onClick="{{ run }}">✦ 运行巡检</button></div>
+        </section><section class="card"><div class="card-head"><h2>执行进度</h2><span class="pill">{{ taskStatus }}</span></div>
+          <sc-for list="{{ steps }}" as="step" hint-placeholder-count="3"><div class="task"><div>{{ step }}</div><small>{{ taskStatus }}</small></div></sc-for>
+          <sc-if value="{{ hasRun }}" hint-placeholder-val="{{ false }}"><button class="textbtn" onClick="{{ openReport }}">打开报告 →</button></sc-if>
+        </section></div>
+      </sc-if>
+      <sc-if value="{{ isReports }}" hint-placeholder-val="{{ false }}">
+        <div class="pagehead"><div><h1>巡检报告</h1><p class="muted">查看巡检生成的报告和依据。</p></div></div>
+        <section class="card"><h2>报告记录</h2><div class="task"><div><b>Amazon US · 经营巡检报告</b><small>7 日样例 · 2026-12-10</small></div><button class="textbtn" onClick="{{ openReport }}">查看报告 →</button></div></section>
+      </sc-if>
+      <sc-if value="{{ isReport }}" hint-placeholder-val="{{ false }}">
+        <div class="pagehead"><div><button class="textbtn" onClick="{{ openReports }}">← 返回报告列表</button><h1>Amazon US · 经营巡检报告</h1><p class="muted">7 日样例 · 2026-12-04 至 2026-12-10</p></div><button class="btn primary" onClick="{{ saveReport }}">↓ 下载 Markdown</button></div>
+        <section class="metrics" aria-label="经营指标"><sc-for list="{{ metrics }}" as="metric" hint-placeholder-count="4"><article class="metric"><div class="metric-title">{{ metric.label }}</div><b>{{ metric.value }}</b><small>{{ metric.note }}</small></article></sc-for></section>
+        <section class="card"><div class="card-head"><div><h2>待复查日期</h2><p class="muted">销售额比前一连续自然日下降至少 20%。</p></div><span class="pill">1 条发现</span></div>
+          <table class="evidence"><thead><tr><th>日期</th><th>销售额</th><th>基准日期</th><th>基准销售额</th><th>变化</th></tr></thead><tbody><tr><td>2026-12-06</td><td>$2,490.00</td><td>2026-12-05</td><td>$3,280.00</td><td>−24.1%</td></tr></tbody></table><p role="status">{{ saveNotice }}</p>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  state = { page: "home", file: "", imported: "", importNotice: "", hasRun: false, saveNotice: "" };
+  go(page) { this.setState({ page }); }
+  renderVals() {
+    const links = [
+      {id:"home",label:"经营工作台",icon:"▦"}, {id:"tasks",label:"巡检任务",icon:"≡"},
+      {id:"reports",label:"巡检报告",icon:"▤"}, {id:"data",label:"数据导入",icon:"↑"}
+    ];
+    const page = this.state.page === "report" ? "reports" : this.state.page;
+    return {
+      ...this.state, nav: links.map(link => ({...link, css: page === link.id ? "navbtn active" : "navbtn", choose: () => this.go(link.id)})),
+      pageTitle: links.find(link => link.id === page).label,
+      isHome: page === "home", isTasks: page === "tasks", isReports: this.state.page === "reports", isReport: this.state.page === "report", isData: page === "data",
+      taskStatus: this.state.hasRun ? "完成" : "等待",
+      steps: ["读取并校验经营数据", "汇总指标并检查波动", "生成经营巡检报告"],
+      openData: () => this.go("data"), openTasks: () => this.go("tasks"), openReports: () => this.go("reports"),
+      openReport: () => this.go("report"),
+      saveReport: () => this.setState({saveNotice:"正式客户端在此打开 macOS 保存面板。"}),
+      hasImport: Boolean(this.state.imported),
+      chooseSource: () => this.setState({hasRun:false}),
+      chooseFile: event => this.setState({file:event.target.files[0]?.name || "", importNotice:""}),
+      importData: () => this.setState(this.state.file ? {imported:this.state.file,importNotice:"已选择文件，可前往巡检任务预览下一步。"} : {importNotice:"请先选择 CSV 文件。"}),
+      run: () => this.setState({hasRun:true}),
+      metrics: [
+        {icon:"$",label:"销售额",value:"$24,860.00",note:"7 日累计 · USD"},
+        {icon:"#",label:"订单",value:"582",note:"7 日累计 · 笔"},
+        {icon:"↩",label:"退款额",value:"$684.00",note:"7 日累计 · USD"},
+        {icon:"%",label:"退款金额率",value:"2.75%",note:"退款额 ÷ 销售额"}
+      ],
+      recent: [
+        {name:"Amazon US 经营巡检",meta:"样例任务 · 12 月 10 日",status:"已完成"},
+        {name:"Amazon US 经营巡检",meta:"样例任务 · 12 月 9 日",status:"已完成"}
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

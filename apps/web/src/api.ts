@@ -1,0 +1,88 @@
+export interface Dataset {
+  id: string;
+  name: string;
+  source: "sample" | "csv";
+  date_from: string;
+  date_to: string;
+  day_count: number;
+}
+
+export interface Day {
+  date: string;
+  revenue_cents: number;
+  orders: number;
+  refund_cents: number;
+}
+
+export interface Metrics {
+  revenue_cents: number;
+  orders: number;
+  refund_cents: number;
+  refund_rate_bps: number | null;
+}
+
+export interface DatasetDetails {
+  dataset: Dataset;
+  days: Day[];
+  metrics: Metrics;
+}
+
+export type TaskStatus = "queued" | "running" | "succeeded" | "failed";
+
+export interface Task {
+  id: string;
+  dataset_id: string;
+  dataset_name: string;
+  status: TaskStatus;
+  completed_steps: number;
+  created_at: string;
+  updated_at: string;
+  error: string | null;
+}
+
+export interface Report {
+  dataset: Dataset;
+  metrics: Metrics;
+  findings: {
+    date: string;
+    baseline_date: string;
+    revenue_cents: number;
+    baseline_cents: number;
+  }[];
+}
+
+const base = "/api/v1";
+const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`;
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(base + path, { cache: "no-store", ...options });
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    const validation = Array.isArray(body.detail) ? body.detail[0]?.msg : null;
+    throw new Error(
+      typeof body.detail === "string" ? body.detail :
+        typeof validation === "string" ? validation : `请求失败（${response.status}）`
+    );
+  }
+  return response.json() as Promise<T>;
+}
+
+export const api = {
+  datasets: () => request<Dataset[]>("/datasets"),
+  dataset: (id: string) => request<DatasetDetails>(`/datasets/${encodeURIComponent(id)}`),
+  importDataset: (file: File) => request<Dataset>(`/datasets?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { "Content-Type": "text/csv" },
+    body: file,
+  }),
+  tasks: () => request<Task[]>("/tasks"),
+  task: (id: string) => request<Task>(taskPath(id)),
+  createTask: (datasetId: string, requestId: string) => request<Task>("/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dataset_id: datasetId, request_id: requestId }),
+  }),
+  events: (id: string) => new EventSource(`${base}${taskPath(id)}/events`),
+  report: (id: string) => request<Report>(`${taskPath(id)}/report`),
+  reportDownload: (id: string) => `${base}${taskPath(id)}/report.md`,
+};
